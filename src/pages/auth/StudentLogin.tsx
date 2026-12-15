@@ -7,8 +7,8 @@ import { CompeteEduLogo } from '../../components/CompeteEduLogo';
 
 export default function StudentLogin() {
   const [searchParams] = useSearchParams();
-  const [identifier, setIdentifier] = useState('student@examportal.in');
-  const [password, setPassword] = useState('Student@123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -198,15 +198,6 @@ export default function StudentLogin() {
                 </button>
               </form>
             </div>
-          </div>
-
-          <div className="mt-4 bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs text-slate-600 flex items-center justify-between shadow-xs">
-            <span>
-              Demo: <strong className="text-[#132257] font-mono-num">student@examportal.in</strong>
-            </span>
-            <span>
-              Pass: <strong className="text-[#132257] font-mono-num">Student@123</strong>
-            </span>
           </div>
         </div>
       </div>

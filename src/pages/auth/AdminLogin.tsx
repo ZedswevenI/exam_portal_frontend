@@ -7,8 +7,8 @@ import { CompeteEduLogo } from '../../components/CompeteEduLogo';
 
 export default function AdminLogin() {
   const [searchParams] = useSearchParams();
-  const [email, setEmail] = useState('admin@examportal.in');
-  const [password, setPassword] = useState('Admin@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -142,25 +142,6 @@ export default function AdminLogin() {
                 <ArrowRight className="w-4 h-4 text-[#F5B82E]" />
               </button>
             </form>
-          </div>
-        </div>
-
-        <div className="mt-4 bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs text-slate-600 space-y-1.5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span>
-              School Admin: <strong className="text-[#132257] font-mono-num">admin@examportal.in</strong>
-            </span>
-            <span>
-              Pass: <strong className="text-[#132257] font-mono-num">Admin@123</strong>
-            </span>
-          </div>
-          <div className="flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>
-              Super Admin: <strong className="text-[#132257] font-mono-num">superadmin@examportal.in</strong>
-            </span>
-            <span>
-              Pass: <strong className="text-[#132257] font-mono-num">SuperAdmin@123</strong>
-            </span>
           </div>
         </div>
       </div>
