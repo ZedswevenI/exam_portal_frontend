@@ -93,7 +93,7 @@ export default function AdminOverview() {
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Overview</h1>
             <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
-              CompeteEdu
+              {data?.schoolName || 'School Portal'}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">Academic year 2026–27 · All batches</p>
@@ -168,8 +168,8 @@ export default function AdminOverview() {
         <div className="bg-white border border-rose-100 rounded-2xl p-4 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-500 to-pink-500" />
           <div className="text-xs font-semibold text-rose-700">Participation</div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">87%</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">last 4 weeks</div>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{stats.participation || 0}%</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">across students</div>
         </div>
       </div>
 

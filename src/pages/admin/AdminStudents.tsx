@@ -376,8 +376,9 @@ export default function AdminStudents() {
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Assign Batch</label>
                   <select value={batchName} onChange={(e) => setBatchName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                    {(batches.length ? batches.map((b) => b.batchName) : ['XII JEE-A', 'XII JEE-B', 'XII NEET', 'XI JEE', 'XI NEET']).map((b) => (
-                      <option key={b} value={b}>{b}</option>
+                    <option value="">No batch</option>
+                    {batches.map((b) => (
+                      <option key={b.batchName} value={b.batchName}>{b.batchName}</option>
                     ))}
                   </select>
                 </div>
