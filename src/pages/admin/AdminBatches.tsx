@@ -7,7 +7,6 @@ export default function AdminBatches() {
   const [allStudents, setAllStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [examFilter, setExamFilter] = useState('');
   const [classFilter, setClassFilter] = useState('');
 
   const [showCreate, setShowCreate] = useState(false);
@@ -110,23 +109,7 @@ export default function AdminBatches() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-indigo-100 rounded-2xl p-3.5 shadow-xs">
-        <div className="flex flex-wrap gap-1.5">
-          {['', 'JEE Main', 'JEE Advanced', 'NEET', 'Foundation'].map((ex) => (
-            <button
-              key={ex || 'all'}
-              onClick={() => setExamFilter(ex)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                examFilter === ex
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-transparent'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-indigo-50'
-              }`}
-            >
-              {ex || 'All Exams'}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 bg-white border border-indigo-100 rounded-2xl p-3.5 shadow-xs">
           <select
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
@@ -147,7 +130,6 @@ export default function AdminBatches() {
               className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs w-44 focus:outline-none focus:border-indigo-600"
             />
           </div>
-        </div>
       </div>
 
       {loading ? (
@@ -155,7 +137,6 @@ export default function AdminBatches() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {batches
-            .filter((b) => !examFilter || b.targetExam === examFilter)
             .filter((b) => !classFilter || b.classLevel === classFilter)
             .filter(
               (b) =>
