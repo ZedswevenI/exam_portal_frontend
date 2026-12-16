@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import JSZip from 'jszip';
 import { Upload, Download, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { SubjectSelect } from './SubjectSelect';
@@ -123,6 +124,73 @@ const QT_MAP: Record<string, string> = {
   MTM: 'matrix'
 };
 
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+async function buildDocxBlob(text: string): Promise<Blob> {
+  const zip = new JSZip();
+  const paragraphs = text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map(
+      (line) =>
+        `<w:p><w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`
+    )
+    .join('');
+
+  zip.file(
+    '[Content_Types].xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`
+  );
+
+  zip.folder('_rels')?.file(
+    '.rels',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`
+  );
+
+  zip.folder('word')?.file(
+    'document.xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>${paragraphs}<w:sectPr/></w:body>
+</w:document>`
+  );
+
+  return zip.generateAsync({
+    type: 'blob',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  });
+}
+
+async function extractTextFromDocx(file: File): Promise<string> {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const docXml = await zip.file('word/document.xml')?.async('string');
+  if (!docXml) throw new Error('Invalid Word (.docx) file: word/document.xml not found');
+
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(docXml, 'application/xml');
+  const paragraphs = Array.from(xmlDoc.getElementsByTagNameNS('*', 'p'));
+  const lines = paragraphs.map((p) => {
+    const texts = Array.from(p.getElementsByTagNameNS('*', 't')).map((t) => t.textContent || '');
+    return texts.join('');
+  });
+  return lines.join('\n');
+}
+
 function extractBetween(block: string, startTag: string, endTag: string): string {
   const sIdx = block.indexOf(startTag);
   if (sIdx === -1) return '';
@@ -132,7 +200,6 @@ function extractBetween(block: string, startTag: string, endTag: string): string
 }
 
 function parseTaggedQuestions(rawText: string, defaultSubject: string, defaultTopic: string): any[] {
-  // Split into blocks either by [SORT] N or by @TagE
   const normalized = rawText.replace(/\r\n/g, '\n').trim();
   if (!normalized) return [];
 
@@ -150,7 +217,6 @@ function parseTaggedQuestions(rawText: string, defaultSubject: string, defaultTo
     const solutionText = extractBetween(block, '@SS', '@SE');
     const tagBlock = extractBetween(block, '@TagS', '@TagE');
 
-    // Parse TagS key-values
     const qtMatch = tagBlock.match(/QT\s*:\s*([A-Za-z_]+)/i);
     const qtCode = (qtMatch ? qtMatch[1] : 'SCO').toUpperCase();
     const questionType = QT_MAP[qtCode] || qtCode.toLowerCase();
@@ -246,20 +312,24 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
         const parsed = JSON.parse(text);
         setQuestions(Array.isArray(parsed) ? parsed : parsed.questions || []);
       } else {
-        setQuestions(parseTaggedQuestions(text, subj, top));
+        const parsedQs = parseTaggedQuestions(text, subj, top);
+        if (!parsedQs.length) {
+          setError('No valid @QS / @QE question blocks found in the uploaded file.');
+        }
+        setQuestions(parsedQs);
       }
     } catch (err: any) {
-      setError('Could not parse input: ' + err.message);
+      setError('Could not parse file: ' + err.message);
       setQuestions([]);
     }
   };
 
-  const downloadSampleTxt = () => {
-    const blob = new Blob([SAMPLE_TAGGED_TXT], { type: 'text/plain' });
+  const downloadSampleDocx = async () => {
+    const blob = await buildDocxBlob(SAMPLE_TAGGED_TXT);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'sample-questions-import.txt';
+    a.download = 'sample-questions-import.docx';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -269,9 +339,17 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
     if (!file) return;
     setFileName(file.name);
     setResult(null);
-    const text = await file.text();
-    setRawText(text);
-    parseInput(text);
+    setError('');
+    try {
+      const text = file.name.toLowerCase().endsWith('.docx')
+        ? await extractTextFromDocx(file)
+        : await file.text();
+      setRawText(text);
+      parseInput(text);
+    } catch (err: any) {
+      setError('Failed to read file: ' + err.message);
+      setQuestions([]);
+    }
   };
 
   const handleImport = async () => {
@@ -300,9 +378,9 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
       <div className="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-bold text-slate-900">Import Questions (@QS / @TagS Format)</h3>
+            <h3 className="text-lg font-bold text-slate-900">Import Questions (Word .docx / @QS Format)</h3>
             <p className="text-xs text-slate-500">
-              Supports all 8 types: <code className="bg-slate-100 px-1 rounded">SCO, MCO, INT, NUM, TF, SUB, COM, MTM</code> (and JSON).
+              Supports all 8 types: <code className="bg-slate-100 px-1 rounded">SCO, MCO, INT, NUM, TF, SUB, COM, MTM</code>.
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700 cursor-pointer">
@@ -310,31 +388,19 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
           </button>
         </div>
 
-        {/* Sample Download + Load Sample */}
+        {/* Sample Download */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
           <span className="text-xs font-medium text-slate-600">
-            Use the exact <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200">[SORT] / @QS / @OS / @SS / @TagS</code> template:
+            Download the Word (<code className="bg-white px-1.5 py-0.5 rounded border border-slate-200">.docx</code>) template, add your questions, and upload it below:
           </span>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setRawText(SAMPLE_TAGGED_TXT);
-                parseInput(SAMPLE_TAGGED_TXT);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
-            >
-              Load Sample into Editor
-            </button>
-            <button
-              type="button"
-              onClick={downloadSampleTxt}
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-blue-700 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download Sample (.txt)
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={downloadSampleDocx}
+            className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-blue-700 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download Sample (Word .docx)
+          </button>
         </div>
 
         {/* Subject, Topic, Destination */}
@@ -347,7 +413,7 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
               value={defaultSubject}
               onChange={(val) => {
                 setDefaultSubject(val);
-                parseInput(rawText, val, defaultTopic);
+                if (rawText) parseInput(rawText, val, defaultTopic);
               }}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
             />
@@ -359,7 +425,7 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
               value={defaultTopic}
               onChange={(e) => {
                 setDefaultTopic(e.target.value);
-                parseInput(rawText, defaultSubject, e.target.value);
+                if (rawText) parseInput(rawText, defaultSubject, e.target.value);
               }}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
             />
@@ -382,30 +448,14 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
         </div>
 
         {/* File Upload */}
-        <label className="block border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-xl p-4 text-center cursor-pointer transition">
-          <Upload className="w-5 h-5 text-blue-600 mx-auto mb-1" />
-          <div className="text-xs font-semibold text-slate-800">
-            {fileName || 'Upload .txt (tagged format) or .json file'}
+        <label className="block border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-xl p-6 text-center cursor-pointer transition">
+          <Upload className="w-6 h-6 text-blue-600 mx-auto mb-1.5" />
+          <div className="text-sm font-semibold text-slate-800">
+            {fileName || 'Click to upload Word (.docx) file'}
           </div>
-          <input type="file" accept=".txt,.json" onChange={handleFile} className="hidden" />
+          <div className="text-xs text-slate-500 mt-0.5">Also supports .txt and .json files</div>
+          <input type="file" accept=".docx,.txt,.json" onChange={handleFile} className="hidden" />
         </label>
-
-        {/* Paste / Edit Area */}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Or paste tagged questions directly
-          </label>
-          <textarea
-            rows={6}
-            value={rawText}
-            onChange={(e) => {
-              setRawText(e.target.value);
-              parseInput(e.target.value);
-            }}
-            placeholder={`[SORT] 1\n@QS\nWhich of the following is a vector quantity?\n@QE\n@OS\n(A) Mass\n...\n@OE\n@TagS\nQT:SCO\nCA:C\nCM:4,WM:1,\n@TagE`}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:border-blue-600"
-          />
-        </div>
 
         {error && (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
@@ -426,7 +476,7 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
             <div className="bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 border-b border-slate-200">
               Parsed Preview ({questions.length} question{questions.length > 1 ? 's' : ''})
             </div>
-            <div className="max-h-44 overflow-y-auto">
+            <div className="max-h-48 overflow-y-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50/70 text-slate-500">
                   <tr>
