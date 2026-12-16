@@ -30,9 +30,7 @@ export default function AdminExams() {
   const [examName, setExamName] = useState('');
   const [examCode, setExamCode] = useState('');
   const [password, setPassword] = useState('');
-  const [examCategory, setExamCategory] = useState('JEE Main');
-  const [testType, setTestType] = useState('practice');
-  const [medium, setMedium] = useState('en');
+  const [examCategory, setExamCategory] = useState('');
   const [calculatorType, setCalculatorType] = useState('none');
   const [classNo, setClassNo] = useState(12);
   const [durationMinutes, setDurationMinutes] = useState(180);
@@ -59,7 +57,7 @@ export default function AdminExams() {
   const [leaderboard, setLeaderboard] = useState<any>(null);
   const [monitorExam, setMonitorExam] = useState<any>(null);
   const [availableBatches, setAvailableBatches] = useState<any[]>([]);
-  const [categories, setCategories] = useState<string[]>(['JEE Main', 'JEE Advanced', 'Practice']);
+  const [categories, setCategories] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<string[]>(['Physics', 'Chemistry', 'Mathematics', 'Biology']);
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -73,7 +71,9 @@ export default function AdminExams() {
       .then(([exRes, bRes, catRes, subRes]) => {
         setExams(exRes.exams || []);
         setAvailableBatches(bRes.batches || []);
-        if (catRes.categories?.length) setCategories(catRes.categories);
+        const cats = catRes.categories || [];
+        setCategories(cats);
+        setExamCategory((prev) => prev || cats[0] || '');
         if (subRes.subjects?.length) setSubjects(subRes.subjects);
       })
       .catch(console.error)
@@ -133,8 +133,8 @@ export default function AdminExams() {
           examCode: examCode || undefined,
           password: password || undefined,
           examCategory,
-          testType,
-          medium,
+          testType: 'practice',
+          medium: 'en',
           calculatorType,
           classNo,
           durationMinutes,
@@ -462,7 +462,7 @@ export default function AdminExams() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-semibold text-slate-700">Category</label>
@@ -511,29 +511,13 @@ export default function AdminExams() {
                       }}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
                     >
+                      <option value="">Select Category</option>
                       {categories.map((cat) => (
                         <option key={cat} value={cat}>{cat}</option>
                       ))}
                       <option value="__create__">+ Create New Category...</option>
                     </select>
                   )}
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Test Type</label>
-                  <select value={testType} onChange={(e) => setTestType(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                    <option value="practice">Practice</option>
-                    <option value="mock">Mock Test</option>
-                    <option value="full_test">Full Test</option>
-                    <option value="part_test">Part Test</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Medium</label>
-                  <select value={medium} onChange={(e) => setMedium(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                    <option value="en">English</option>
-                    <option value="ta">Tamil</option>
-                    <option value="hi">Hindi</option>
-                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Class</label>
@@ -839,7 +823,10 @@ export default function AdminExams() {
       {showQuestionCreator && activeExam && (
         <QuestionCreatorModal
           examId={activeExam._id}
-          onClose={() => setShowQuestionCreator(false)}
+          onClose={() => {
+            setShowQuestionCreator(false);
+            loadExams();
+          }}
           onSaved={() => {
             openManageQuestions(activeExam);
             loadExams();
@@ -850,7 +837,10 @@ export default function AdminExams() {
       {showImportQuestions && activeExam && (
         <ImportQuestionsModal
           defaultExamId={activeExam._id}
-          onClose={() => setShowImportQuestions(false)}
+          onClose={() => {
+            setShowImportQuestions(false);
+            loadExams();
+          }}
           onImported={() => {
             openManageQuestions(activeExam);
             loadExams();

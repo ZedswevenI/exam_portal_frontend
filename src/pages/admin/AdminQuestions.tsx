@@ -16,6 +16,14 @@ export default function AdminQuestions() {
   const [showAdd, setShowAdd] = useState(false);
   const [showImport, setShowImport] = useState(false);
 
+  const loadSubjects = () => {
+    apiFetch('/admin/subjects')
+      .then((res) => {
+        if (res.subjects?.length) setSubjects(res.subjects);
+      })
+      .catch(() => {});
+  };
+
   const loadQuestions = () => {
     setLoading(true);
     const params = new URLSearchParams();
@@ -25,15 +33,11 @@ export default function AdminQuestions() {
       .then((res) => setQuestions(res.questions || []))
       .catch(console.error)
       .finally(() => setLoading(false));
+    loadSubjects();
   };
 
   useEffect(() => {
     loadQuestions();
-    apiFetch('/admin/subjects')
-      .then((res) => {
-        if (res.subjects?.length) setSubjects(res.subjects);
-      })
-      .catch(() => {});
   }, [subject]);
 
   const handleDelete = async (id: string) => {
@@ -175,10 +179,22 @@ export default function AdminQuestions() {
       )}
 
       {showAdd && (
-        <QuestionCreatorModal onClose={() => setShowAdd(false)} onSaved={loadQuestions} />
+        <QuestionCreatorModal
+          onClose={() => {
+            setShowAdd(false);
+            loadSubjects();
+          }}
+          onSaved={loadQuestions}
+        />
       )}
       {showImport && (
-        <ImportQuestionsModal onClose={() => setShowImport(false)} onImported={loadQuestions} />
+        <ImportQuestionsModal
+          onClose={() => {
+            setShowImport(false);
+            loadSubjects();
+          }}
+          onImported={loadQuestions}
+        />
       )}
     </div>
   );
