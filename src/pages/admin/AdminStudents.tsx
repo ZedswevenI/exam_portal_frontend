@@ -250,7 +250,6 @@ export default function AdminStudents() {
                     <th className="pb-2.5">Student</th>
                     <th className="pb-2.5">Class &amp; exam</th>
                     <th className="pb-2.5">Batch</th>
-                    <th className="pb-2.5">Status</th>
                     <th className="pb-2.5 text-right">Decision</th>
                   </tr>
                 </thead>
@@ -274,19 +273,6 @@ export default function AdminStudents() {
                         {st.classLevel} · {(st.preparingFor || []).join(', ')}
                       </td>
                       <td className="py-3 pr-3 text-xs font-semibold text-slate-700">{st.batchName}</td>
-                      <td className="py-3 pr-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                            st.approvalStatus === 'approved'
-                              ? 'bg-blue-50 text-blue-700'
-                              : st.approvalStatus === 'pending'
-                              ? 'bg-amber-50 text-amber-800'
-                              : 'bg-rose-50 text-rose-700'
-                          }`}
-                        >
-                          {st.approvalStatus === 'approved' ? 'On roster' : st.approvalStatus}
-                        </span>
-                      </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
                           {st.approvalStatus === 'pending' ? (
