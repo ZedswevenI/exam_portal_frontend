@@ -90,6 +90,10 @@ export default function StudentLayout() {
         <Outlet />
       </main>
 
+      <footer className="hidden md:block border-t border-slate-200/80 bg-white/70 py-3 px-6 text-center text-xs text-slate-500">
+        &copy; 2026 {user?.schoolBranding?.displayName || user?.schoolName || 'Suguna PIP School'}. All rights reserved.
+      </footer>
+
       {/* Mobile Bottom Nav */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200 flex justify-around py-2 z-30">
         {navItems.map((item) => (

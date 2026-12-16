@@ -122,6 +122,10 @@ export default function AdminLayout() {
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
+
+        <footer className="border-t border-slate-200/80 bg-white/70 py-3 px-6 text-center text-xs text-slate-500">
+          &copy; 2026 {user?.schoolBranding?.displayName || user?.schoolName || 'Suguna PIP School'}. All rights reserved.
+        </footer>
       </div>
     </div>
   );

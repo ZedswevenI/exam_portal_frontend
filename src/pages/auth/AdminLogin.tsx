@@ -147,7 +147,7 @@ export default function AdminLogin() {
       </div>
 
       <footer className="border-t border-slate-200 bg-white py-3 px-6 text-center text-xs text-slate-500">
-        {brandName} · School Exam Administration
+        &copy; 2026 {brandName}. All rights reserved.
       </footer>
     </div>
   );

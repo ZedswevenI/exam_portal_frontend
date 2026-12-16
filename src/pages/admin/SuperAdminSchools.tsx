@@ -345,6 +345,10 @@ export default function SuperAdminSchools() {
         )}
       </main>
 
+      <footer className="border-t border-slate-200/80 bg-white py-3 px-6 text-center text-xs text-slate-500">
+        &copy; 2026 Suguna PIP School. All rights reserved.
+      </footer>
+
       {/* Create School Modal */}
       {showCreateSchool && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
