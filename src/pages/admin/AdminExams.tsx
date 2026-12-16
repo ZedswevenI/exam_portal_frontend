@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Plus, Send, Pause, Play, Award, Trash2, Copy, X, BookPlus, Activity, Search, Upload } from 'lucide-react';
+import { Plus, Send, Pause, Play, Award, Trash2, Copy, X, BookPlus, Activity, Search, Upload, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { StatusBadge } from '../../components/StatusBadge';
 import { MathText } from '../../components/MathText';
@@ -25,6 +25,8 @@ export default function AdminExams() {
   const [exams, setExams] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(searchParams.get('create') === '1');
+  const [editingExam, setEditingExam] = useState<any>(null);
+  const [savingExam, setSavingExam] = useState(false);
 
   // Create form (matching all academy_frontend options)
   const [examName, setExamName] = useState('');
@@ -123,30 +125,102 @@ export default function AdminExams() {
     setSections((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleCreateExam = async (e: React.FormEvent) => {
+  const toLocalDateTimeInput = (val?: string) => {
+    if (!val) return '';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openCreateModal = () => {
+    setEditingExam(null);
+    setExamName('');
+    setExamCode('');
+    setPassword('');
+    setExamCategory(categories[0] || '');
+    setCalculatorType('none');
+    setClassNo(12);
+    setDurationMinutes(180);
+    setScheduledStart('');
+    setScheduledEnd('');
+    setAutoPublishAt('');
+    setTargetBatches(availableBatches.length ? [availableBatches[0].batchName] : ['XII JEE-A']);
+    setDescription('');
+    setSections([
+      { sectionId: 'PHY-A', sectionName: 'Physics · Section A', subject: 'Physics', questionType: 'mcq_single', positiveMarks: 4, negativeMarks: 1, numberOfQuestions: 20 },
+      { sectionId: 'CHE-A', sectionName: 'Chemistry · Section A', subject: 'Chemistry', questionType: 'mcq_single', positiveMarks: 4, negativeMarks: 1, numberOfQuestions: 20 },
+      { sectionId: 'MAT-A', sectionName: 'Mathematics · Section A', subject: 'Mathematics', questionType: 'mcq_single', positiveMarks: 4, negativeMarks: 1, numberOfQuestions: 20 }
+    ]);
+    setShowCreate(true);
+  };
+
+  const openEditModal = (ex: any) => {
+    setEditingExam(ex);
+    setExamName(ex.examName || '');
+    setExamCode(ex.examCode || '');
+    setPassword(ex.password || '');
+    setExamCategory(ex.examCategory || '');
+    setCalculatorType(ex.calculatorType || 'none');
+    setClassNo(ex.classNo || 12);
+    setDurationMinutes(ex.durationMinutes || 180);
+    setScheduledStart(toLocalDateTimeInput(ex.scheduledStart));
+    setScheduledEnd(toLocalDateTimeInput(ex.scheduledEnd));
+    setAutoPublishAt(toLocalDateTimeInput(ex.autoPublishAt));
+    setTargetBatches(Array.isArray(ex.targetBatches) ? ex.targetBatches : []);
+    setDescription(ex.description || '');
+    setSections(
+      Array.isArray(ex.sections) && ex.sections.length
+        ? ex.sections.map((s: any) => ({
+            sectionId: s.sectionId || 'SEC-A',
+            sectionName: s.sectionName || s.subject || 'Section A',
+            subject: s.subject || 'Physics',
+            questionType: s.questionType || 'mcq_single',
+            positiveMarks: s.positiveMarks ?? 4,
+            negativeMarks: s.negativeMarks ?? 1,
+            numberOfQuestions: s.numberOfQuestions ?? 20
+          }))
+        : []
+    );
+    setShowCreate(true);
+  };
+
+  const handleSaveExam = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingExam(true);
     try {
-      await apiFetch('/admin/exams', {
-        method: 'POST',
-        body: JSON.stringify({
-          examName,
-          examCode: examCode || undefined,
-          password: password || undefined,
-          examCategory,
-          testType: 'practice',
-          medium: 'en',
-          calculatorType,
-          classNo,
-          durationMinutes,
-          scheduledStart: scheduledStart || undefined,
-          scheduledEnd: scheduledEnd || undefined,
-          autoPublishAt: autoPublishAt || undefined,
-          targetBatches,
-          description,
-          sections
-        })
-      });
+      const payload = {
+        examName,
+        examCode: examCode || undefined,
+        password: password || undefined,
+        examCategory,
+        testType: editingExam?.testType || 'practice',
+        medium: editingExam?.medium || 'en',
+        calculatorType,
+        classNo,
+        durationMinutes,
+        scheduledStart: scheduledStart || null,
+        scheduledEnd: scheduledEnd || null,
+        autoPublishAt: autoPublishAt || null,
+        targetBatches,
+        description,
+        sections
+      };
+
+      if (editingExam) {
+        await apiFetch(`/admin/exams/${editingExam._id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+      } else {
+        await apiFetch('/admin/exams', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      }
+
       setShowCreate(false);
+      setEditingExam(null);
       setSearchParams({});
       setExamName('');
       setExamCode('');
@@ -155,6 +229,8 @@ export default function AdminExams() {
       loadExams();
     } catch (err: any) {
       alert(err.message);
+    } finally {
+      setSavingExam(false);
     }
   };
 
@@ -244,7 +320,7 @@ export default function AdminExams() {
           </p>
         </div>
         <button
-          onClick={() => setShowCreate(true)}
+          onClick={openCreateModal}
           className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -403,6 +479,14 @@ export default function AdminExams() {
                 </button>
 
                 <button
+                  onClick={() => openEditModal(ex)}
+                  className="p-2 rounded-xl border border-slate-200 hover:bg-indigo-50 text-slate-500 hover:text-indigo-700 cursor-pointer"
+                  title="Edit exam"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+
+                <button
                   onClick={() => handleDuplicate(ex._id)}
                   className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-800 cursor-pointer"
                   title="Duplicate exam"
@@ -429,15 +513,17 @@ export default function AdminExams() {
           <div className="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-xl my-8 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Create New Examination</h2>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {editingExam ? 'Edit Examination' : 'Create New Examination'}
+                </h2>
                 <p className="text-xs text-slate-500">Configure pattern, schedule, passcode, calculator & sections</p>
               </div>
-              <button onClick={() => setShowCreate(false)} className="text-slate-400 hover:text-slate-700">
+              <button onClick={() => { setShowCreate(false); setEditingExam(null); }} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateExam} className="space-y-4">
+            <form onSubmit={handleSaveExam} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Exam Name *</label>
@@ -654,11 +740,11 @@ export default function AdminExams() {
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">
+                <button type="button" onClick={() => { setShowCreate(false); setEditingExam(null); }} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 cursor-pointer">
                   Cancel
                 </button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer">
-                  Create Draft
+                <button type="submit" disabled={savingExam} className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-60">
+                  {savingExam ? 'Saving...' : editingExam ? 'Save Changes' : 'Create Draft'}
                 </button>
               </div>
             </form>
