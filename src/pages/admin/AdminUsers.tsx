@@ -14,8 +14,7 @@ const ALL_MENUS = [
 const ROLE_PRESETS: Record<string, string[]> = {
   'Super Admin': ['overview', 'batches', 'students', 'exams', 'questions', 'users'],
   'Exam Manager': ['overview', 'batches', 'students', 'exams'],
-  'Question Editor': ['overview', 'questions'],
-  Proctor: ['overview', 'exams', 'students']
+  'Question Editor': ['overview', 'questions']
 };
 
 export default function AdminUsers() {
