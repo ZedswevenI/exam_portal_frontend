@@ -7,6 +7,7 @@ import { ImportQuestionsModal } from '../../components/ImportQuestionsModal';
 
 export default function AdminQuestions() {
   const [questions, setQuestions] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<string[]>(['Physics', 'Chemistry', 'Mathematics', 'Biology']);
   const [subject, setSubject] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -28,6 +29,11 @@ export default function AdminQuestions() {
 
   useEffect(() => {
     loadQuestions();
+    apiFetch('/admin/subjects')
+      .then((res) => {
+        if (res.subjects?.length) setSubjects(res.subjects);
+      })
+      .catch(() => {});
   }, [subject]);
 
   const handleDelete = async (id: string) => {
@@ -67,7 +73,7 @@ export default function AdminQuestions() {
       {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          {['', 'Physics', 'Chemistry', 'Mathematics', 'Biology'].map((s) => (
+          {['', ...subjects].map((s) => (
             <button
               key={s || 'all'}
               onClick={() => setSubject(s)}

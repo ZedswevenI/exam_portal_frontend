@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { MathText } from './MathText';
+import { SubjectSelect } from './SubjectSelect';
 
 const NTA_DEFAULTS: Record<string, { pos: number; neg: number; partial: boolean }> = {
   mcq_single: { pos: 4, neg: 1, partial: false },
@@ -199,17 +200,12 @@ export const QuestionCreatorModal: React.FC<Props> = ({
           {/* Row 1: Subject, Type, Class, Difficulty */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Subject</label>
-              <select
+              <SubjectSelect
+                label="Subject"
+                showInlineNewButton
                 value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-              >
-                <option value="Physics">Physics</option>
-                <option value="Chemistry">Chemistry</option>
-                <option value="Mathematics">Mathematics</option>
-                <option value="Biology">Biology</option>
-              </select>
+                onChange={setSubject}
+              />
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Question Type</label>

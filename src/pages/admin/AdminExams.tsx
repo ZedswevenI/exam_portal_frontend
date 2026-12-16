@@ -7,6 +7,7 @@ import { MathText } from '../../components/MathText';
 import { QuestionCreatorModal, QUESTION_TYPE_OPTIONS } from '../../components/QuestionCreatorModal';
 import { ImportQuestionsModal } from '../../components/ImportQuestionsModal';
 import { LiveMonitorModal } from '../../components/LiveMonitorModal';
+import { SubjectSelect } from '../../components/SubjectSelect';
 
 interface SectionDraft {
   sectionId: string;
@@ -59,6 +60,7 @@ export default function AdminExams() {
   const [monitorExam, setMonitorExam] = useState<any>(null);
   const [availableBatches, setAvailableBatches] = useState<any[]>([]);
   const [categories, setCategories] = useState<string[]>(['JEE Main', 'JEE Advanced', 'Practice']);
+  const [subjects, setSubjects] = useState<string[]>(['Physics', 'Chemistry', 'Mathematics', 'Biology']);
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [creatingCategory, setCreatingCategory] = useState(false);
@@ -67,11 +69,12 @@ export default function AdminExams() {
   const [categoryFilter, setCategoryFilter] = useState('');
 
   const loadExams = () => {
-    Promise.all([apiFetch('/admin/exams'), apiFetch('/admin/batches'), apiFetch('/admin/categories')])
-      .then(([exRes, bRes, catRes]) => {
+    Promise.all([apiFetch('/admin/exams'), apiFetch('/admin/batches'), apiFetch('/admin/categories'), apiFetch('/admin/subjects')])
+      .then(([exRes, bRes, catRes, subRes]) => {
         setExams(exRes.exams || []);
         setAvailableBatches(bRes.batches || []);
         if (catRes.categories?.length) setCategories(catRes.categories);
+        if (subRes.subjects?.length) setSubjects(subRes.subjects);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -595,18 +598,16 @@ export default function AdminExams() {
                       placeholder="Section name"
                       className="col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                     />
-                    <select
-                      value={sec.subject}
-                      onChange={(e) =>
-                        setSections((prev) => prev.map((s, i) => (i === idx ? { ...s, subject: e.target.value as any } : s)))
-                      }
-                      className="col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                    >
-                      <option value="Physics">Physics</option>
-                      <option value="Chemistry">Chemistry</option>
-                      <option value="Mathematics">Mathematics</option>
-                      <option value="Biology">Biology</option>
-                    </select>
+                    <div className="col-span-3">
+                      <SubjectSelect
+                        value={sec.subject}
+                        onChange={(val) => {
+                          setSections((prev) => prev.map((s, i) => (i === idx ? { ...s, subject: val as any } : s)));
+                          setSubjects((prev) => (prev.includes(val) ? prev : [...prev, val]));
+                        }}
+                        className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                    </div>
                     <select
                       value={sec.questionType}
                       onChange={(e) =>
@@ -752,7 +753,7 @@ export default function AdminExams() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 mb-3">
-                {['', 'Physics', 'Chemistry', 'Mathematics'].map((s) => (
+                {['', ...subjects].map((s) => (
                   <button
                     key={s || 'all'}
                     type="button"
