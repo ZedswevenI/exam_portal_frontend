@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Download, Plus, Upload, X, Search, Pencil } from 'lucide-react';
+import { Check, Plus, Upload, X, Search, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { ImportStudentsModal } from '../../components/ImportStudentsModal';
 
@@ -141,24 +141,6 @@ export default function AdminStudents() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              const csv = [
-                ['Name', 'Email', 'Roll No', 'Batch', 'Status'],
-                ...students.map((s) => [s.name, s.email, s.rollNo, s.batchName, s.approvalStatus])
-              ].map((r) => r.join(',')).join('\n');
-              const blob = new Blob([csv], { type: 'text/csv' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = 'competeedu-roster.csv';
-              a.click();
-            }}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download roster
-          </button>
           <button
             onClick={() => setShowImport(true)}
             className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
