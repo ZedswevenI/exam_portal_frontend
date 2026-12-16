@@ -8,9 +8,9 @@ interface Props {
 }
 
 const SAMPLE_STUDENTS_CSV = [
-  'rollNo,name,email,mobile,class-sec,batchName,password',
-  '3207,Adithi A,adithi@school.in,9876500001,VIII - D,VIII - D,Student@123',
-  '3208,Vikram Aditya,vikram@school.in,9876500002,X - A,X - A,Student@123'
+  'rollNo,name,email,mobile,class-sec,password',
+  '3207,Adithi A,adithi@school.in,9876500001,VIII - D,Student@123',
+  '3208,Vikram Aditya,vikram@school.in,9876500002,X - A,Student@123'
 ].join('\n');
 
 function parseCSV(text: string): any[] {
@@ -115,7 +115,7 @@ export function ImportStudentsModal({ onClose, onImported }: Props) {
           <div className="text-sm font-semibold text-slate-800">
             {fileName || 'Click to upload .csv or .json file'}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">Columns: rollNo, name, email, mobile, class-sec, batchName, password</div>
+          <div className="text-xs text-slate-500 mt-0.5">Columns: rollNo, name, email, mobile, class-sec, password (batch is auto-created from class-sec)</div>
           <input type="file" accept=".csv,.json" onChange={handleFile} className="hidden" />
         </label>
 
@@ -151,7 +151,6 @@ export function ImportStudentsModal({ onClose, onImported }: Props) {
                     <th className="px-3 py-2">Name</th>
                     <th className="px-3 py-2">Email</th>
                     <th className="px-3 py-2">Class - Sec</th>
-                    <th className="px-3 py-2">Batch</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -161,7 +160,6 @@ export function ImportStudentsModal({ onClose, onImported }: Props) {
                       <td className="px-3 py-1.5 font-medium text-slate-900">{r.name}</td>
                       <td className="px-3 py-1.5 text-slate-600">{r.email}</td>
                       <td className="px-3 py-1.5 text-slate-600">{r['class-sec'] || r.classSec || r.classLevel || '—'}</td>
-                      <td className="px-3 py-1.5 text-slate-600">{r.batchName || r['class-sec'] || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
