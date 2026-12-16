@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import JSZip from 'jszip';
 import { Upload, Download, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { SubjectSelect } from './SubjectSelect';
 
 interface Props {
   defaultExamId?: string;
@@ -406,16 +405,16 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
         {/* Subject, Topic, Destination */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <SubjectSelect
-              label="Default Subject"
-              labelClassName="block text-xs font-semibold text-slate-700"
-              showInlineNewButton
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Default Subject</label>
+            <input
+              type="text"
               value={defaultSubject}
-              onChange={(val) => {
-                setDefaultSubject(val);
-                if (rawText) parseInput(rawText, val, defaultTopic);
+              onChange={(e) => {
+                setDefaultSubject(e.target.value);
+                if (rawText) parseInput(rawText, e.target.value, defaultTopic);
               }}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+              placeholder="e.g. Physics"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
             />
           </div>
           <div>
