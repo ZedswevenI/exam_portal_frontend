@@ -133,9 +133,9 @@ export default function AdminBatches() {
             className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-700"
           >
             <option value="">All Classes</option>
-            <option value="Class 11">Class 11</option>
-            <option value="Class 12">Class 12</option>
-            <option value="12th passed">12th passed</option>
+            {['Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', '12th passed'].map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
           </select>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -255,9 +255,9 @@ export default function AdminBatches() {
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Class</label>
                 <select value={classLevel} onChange={(e) => setClassLevel(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                  <option value="Class 11">Class 11</option>
-                  <option value="Class 12">Class 12</option>
-                  <option value="12th passed">12th passed</option>
+                  {['Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', '12th passed'].map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
                 </select>
               </div>
               <div>
