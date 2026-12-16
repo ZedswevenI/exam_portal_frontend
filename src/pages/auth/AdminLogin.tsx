@@ -17,10 +17,14 @@ export default function AdminLogin() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const code = searchParams.get('school') || '';
-    apiFetch(`/auth/branding${code ? `?schoolCode=${encodeURIComponent(code)}` : ''}`)
-      .then((res) => setBranding(res.branding || null))
-      .catch(() => {});
+    const code = searchParams.get('school');
+    if (code) {
+      apiFetch(`/auth/branding?schoolCode=${encodeURIComponent(code)}`)
+        .then((res) => setBranding(res.branding || null))
+        .catch(() => {});
+    } else {
+      setBranding(null);
+    }
   }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {

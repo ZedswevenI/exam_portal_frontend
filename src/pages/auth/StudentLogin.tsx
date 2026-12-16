@@ -17,10 +17,14 @@ export default function StudentLogin() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const code = searchParams.get('school') || '';
-    apiFetch(`/auth/branding${code ? `?schoolCode=${encodeURIComponent(code)}` : ''}`)
-      .then((res) => setBranding(res.branding || null))
-      .catch(() => {});
+    const code = searchParams.get('school');
+    if (code) {
+      apiFetch(`/auth/branding?schoolCode=${encodeURIComponent(code)}`)
+        .then((res) => setBranding(res.branding || null))
+        .catch(() => {});
+    } else {
+      setBranding(null);
+    }
   }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -41,7 +45,7 @@ export default function StudentLogin() {
     }
   };
 
-  const brandName = branding?.displayName || 'SPS school';
+  const brandName = branding?.displayName || 'CompeteEdu';
   const brandTagline = branding?.tagline || 'Online School Examination Portal';
 
   return (
