@@ -186,6 +186,12 @@ export default function AdminExams() {
     setShowCreate(true);
   };
 
+  const toIsoFromLocalInput = (val?: string) => {
+    if (!val) return null;
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  };
+
   const handleSaveExam = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingExam(true);
@@ -200,9 +206,9 @@ export default function AdminExams() {
         calculatorType,
         classNo,
         durationMinutes,
-        scheduledStart: scheduledStart || null,
-        scheduledEnd: scheduledEnd || null,
-        autoPublishAt: autoPublishAt || null,
+        scheduledStart: toIsoFromLocalInput(scheduledStart),
+        scheduledEnd: toIsoFromLocalInput(scheduledEnd),
+        autoPublishAt: toIsoFromLocalInput(autoPublishAt),
         targetBatches,
         description,
         sections
