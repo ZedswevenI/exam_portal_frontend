@@ -29,6 +29,7 @@ export const QUESTION_TYPE_OPTIONS = [
 interface Props {
   examId?: string | null;
   defaultSubject?: string;
+  initialQuestion?: any;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -36,53 +37,87 @@ interface Props {
 export const QuestionCreatorModal: React.FC<Props> = ({
   examId = null,
   defaultSubject = 'Physics',
+  initialQuestion = null,
   onClose,
   onSaved
 }) => {
-  const [subject, setSubject] = useState(defaultSubject);
-  const [questionType, setQuestionType] = useState('mcq_single');
-  const [classNo, setClassNo] = useState(12);
-  const [difficulty, setDifficulty] = useState('medium');
-  const [topic, setTopic] = useState('');
-  const [subTopic, setSubTopic] = useState('');
-  const [tagsInput, setTagsInput] = useState('');
+  const initialCorrectKeys = String(initialQuestion?.correctAnswer || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-  const [positiveMarks, setPositiveMarks] = useState(4);
-  const [negativeMarks, setNegativeMarks] = useState(1);
-  const [hasPartialMarking, setHasPartialMarking] = useState(false);
-  const [partialMarkPerCorrect, setPartialMarkPerCorrect] = useState(1);
-  const [numericMin, setNumericMin] = useState<string>('');
-  const [numericMax, setNumericMax] = useState<string>('');
+  const [subject, setSubject] = useState(initialQuestion?.subject || defaultSubject);
+  const [questionType, setQuestionType] = useState(initialQuestion?.questionType || 'mcq_single');
+  const [classNo, setClassNo] = useState(initialQuestion?.classNo ?? 12);
+  const [difficulty, setDifficulty] = useState(initialQuestion?.difficulty || 'medium');
+  const [topic, setTopic] = useState(initialQuestion?.topic || '');
+  const [subTopic, setSubTopic] = useState(initialQuestion?.subTopic || '');
+  const [tagsInput, setTagsInput] = useState(Array.isArray(initialQuestion?.tags) ? initialQuestion.tags.join(', ') : '');
 
-  const [enablePassage, setEnablePassage] = useState(false);
-  const [passageText, setPassageText] = useState('');
-  const [enableInstruction, setEnableInstruction] = useState(false);
-  const [instructionText, setInstructionText] = useState('');
-  const [enableSolution, setEnableSolution] = useState(true);
-  const [solutionText, setSolutionText] = useState('');
+  const [positiveMarks, setPositiveMarks] = useState(initialQuestion?.positiveMarks ?? 4);
+  const [negativeMarks, setNegativeMarks] = useState(initialQuestion?.negativeMarks ?? 1);
+  const [hasPartialMarking, setHasPartialMarking] = useState(Boolean(initialQuestion?.hasPartialMarking));
+  const [partialMarkPerCorrect, setPartialMarkPerCorrect] = useState(initialQuestion?.partialMarkPerCorrect ?? 1);
+  const [numericMin, setNumericMin] = useState<string>(
+    initialQuestion?.numericMin !== null && initialQuestion?.numericMin !== undefined ? String(initialQuestion.numericMin) : ''
+  );
+  const [numericMax, setNumericMax] = useState<string>(
+    initialQuestion?.numericMax !== null && initialQuestion?.numericMax !== undefined ? String(initialQuestion.numericMax) : ''
+  );
 
-  const [questionText, setQuestionText] = useState('');
-  const [options, setOptions] = useState([
-    { key: 'A', text: '', isCorrect: true },
-    { key: 'B', text: '', isCorrect: false },
-    { key: 'C', text: '', isCorrect: false },
-    { key: 'D', text: '', isCorrect: false }
-  ]);
-  const [scalarAnswer, setScalarAnswer] = useState('');
-  const [trueFalseAnswer, setTrueFalseAnswer] = useState('True');
-  const [matrixLeft, setMatrixLeft] = useState([
-    { key: 'A', text: '' },
-    { key: 'B', text: '' },
-    { key: 'C', text: '' },
-    { key: 'D', text: '' }
-  ]);
-  const [matrixRight, setMatrixRight] = useState([
-    { key: 'P', text: '' },
-    { key: 'Q', text: '' },
-    { key: 'R', text: '' },
-    { key: 'S', text: '' }
-  ]);
-  const [matrixAnswer, setMatrixAnswer] = useState('A-P, B-Q, C-R, D-S');
+  const [enablePassage, setEnablePassage] = useState(Boolean(initialQuestion?.enablePassage || initialQuestion?.passageText));
+  const [passageText, setPassageText] = useState(initialQuestion?.passageText || '');
+  const [enableInstruction, setEnableInstruction] = useState(Boolean(initialQuestion?.enableInstruction || initialQuestion?.instructionText));
+  const [instructionText, setInstructionText] = useState(initialQuestion?.instructionText || '');
+  const [enableSolution, setEnableSolution] = useState(
+    initialQuestion ? Boolean(initialQuestion.enableSolution ?? initialQuestion.solutionText) : true
+  );
+  const [solutionText, setSolutionText] = useState(initialQuestion?.solutionText || '');
+
+  const [questionText, setQuestionText] = useState(initialQuestion?.questionText || '');
+  const [options, setOptions] = useState(
+    Array.isArray(initialQuestion?.options) && initialQuestion.options.length
+      ? initialQuestion.options.map((o: any) => ({
+          key: o.key,
+          text: o.text || '',
+          isCorrect: Boolean(o.isCorrect || initialCorrectKeys.includes(String(o.key)))
+        }))
+      : [
+          { key: 'A', text: '', isCorrect: true },
+          { key: 'B', text: '', isCorrect: false },
+          { key: 'C', text: '', isCorrect: false },
+          { key: 'D', text: '', isCorrect: false }
+        ]
+  );
+  const [scalarAnswer, setScalarAnswer] = useState(
+    ['integer', 'numeric', 'subjective'].includes(initialQuestion?.questionType) ? String(initialQuestion?.correctAnswer || '') : ''
+  );
+  const [trueFalseAnswer, setTrueFalseAnswer] = useState(
+    initialQuestion?.questionType === 'true_false' ? String(initialQuestion?.correctAnswer || 'True') : 'True'
+  );
+  const [matrixLeft, setMatrixLeft] = useState(
+    Array.isArray(initialQuestion?.leftColumn) && initialQuestion.leftColumn.length
+      ? initialQuestion.leftColumn
+      : [
+          { key: 'A', text: '' },
+          { key: 'B', text: '' },
+          { key: 'C', text: '' },
+          { key: 'D', text: '' }
+        ]
+  );
+  const [matrixRight, setMatrixRight] = useState(
+    Array.isArray(initialQuestion?.rightColumn) && initialQuestion.rightColumn.length
+      ? initialQuestion.rightColumn
+      : [
+          { key: 'P', text: '' },
+          { key: 'Q', text: '' },
+          { key: 'R', text: '' },
+          { key: 'S', text: '' }
+        ]
+  );
+  const [matrixAnswer, setMatrixAnswer] = useState(
+    initialQuestion?.questionType === 'matrix' ? String(initialQuestion?.correctAnswer || 'A-P, B-Q, C-R, D-S') : 'A-P, B-Q, C-R, D-S'
+  );
   const [saving, setSaving] = useState(false);
 
   const handleTypeChange = (nextType: string) => {
@@ -163,13 +198,20 @@ export const QuestionCreatorModal: React.FC<Props> = ({
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean),
-        isBankQuestion: !examId
+        isBankQuestion: initialQuestion ? Boolean(initialQuestion.isBankQuestion) : !examId
       };
 
-      await apiFetch('/admin/questions', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
+      if (initialQuestion?._id) {
+        await apiFetch(`/admin/questions/${initialQuestion._id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+      } else {
+        await apiFetch('/admin/questions', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      }
       onSaved();
       onClose();
     } catch (err: any) {
@@ -187,7 +229,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              {examId ? 'Add Question to Exam' : 'Add Question to Bank'}
+              {initialQuestion ? 'Edit Question' : examId ? 'Add Question to Exam' : 'Add Question to Bank'}
             </h2>
             <p className="text-xs text-slate-500">Supports all 8 NTA / JEE / NEET question formats & LaTeX</p>
           </div>
@@ -552,7 +594,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
               disabled={saving}
               className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
             >
-              {saving ? 'Saving...' : 'Save Question'}
+              {saving ? 'Saving...' : initialQuestion ? 'Update Question' : 'Save Question'}
             </button>
           </div>
         </form>

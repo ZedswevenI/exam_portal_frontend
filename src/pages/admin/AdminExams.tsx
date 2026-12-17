@@ -55,6 +55,7 @@ export default function AdminExams() {
   const [bankSubject, setBankSubject] = useState('');
   const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
   const [showQuestionCreator, setShowQuestionCreator] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState<any>(null);
   const [showImportQuestions, setShowImportQuestions] = useState(false);
   const [leaderboard, setLeaderboard] = useState<any>(null);
   const [monitorExam, setMonitorExam] = useState<any>(null);
@@ -770,7 +771,10 @@ export default function AdminExams() {
                   Import Questions
                 </button>
                 <button
-                  onClick={() => setShowQuestionCreator(true)}
+                  onClick={() => {
+                    setEditingQuestion(null);
+                    setShowQuestionCreator(true);
+                  }}
                   className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
                 >
                   + Add New Question (All 8 Types)
@@ -792,13 +796,43 @@ export default function AdminExams() {
                 <div className="space-y-2">
                   {examQuestions.map((q, i) => (
                     <div key={q._id} className="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3 text-xs">
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <span className="font-bold text-blue-600 mr-2">Q{i + 1} [{q.subject} · {typeLabel(q.questionType)}]</span>
                         <MathText text={q.questionText} />
                       </div>
-                      <span className="shrink-0 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                        Key: {q.correctAnswer} (+{q.positiveMarks}/-{q.negativeMarks})
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                          Key: {q.correctAnswer} (+{q.positiveMarks}/-{q.negativeMarks})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingQuestion(q);
+                            setShowQuestionCreator(true);
+                          }}
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-indigo-50 text-slate-500 hover:text-indigo-700 cursor-pointer"
+                          title="Edit question"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!confirm('Delete this question from the exam?')) return;
+                            try {
+                              await apiFetch(`/admin/questions/${q._id}`, { method: 'DELETE' });
+                              openManageQuestions(activeExam);
+                              loadExams();
+                            } catch (err: any) {
+                              alert(err.message || 'Failed to delete question');
+                            }
+                          }}
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Delete question"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -909,11 +943,14 @@ export default function AdminExams() {
       {showQuestionCreator && activeExam && (
         <QuestionCreatorModal
           examId={activeExam._id}
+          initialQuestion={editingQuestion}
           onClose={() => {
             setShowQuestionCreator(false);
+            setEditingQuestion(null);
             loadExams();
           }}
           onSaved={() => {
+            setEditingQuestion(null);
             openManageQuestions(activeExam);
             loadExams();
           }}
