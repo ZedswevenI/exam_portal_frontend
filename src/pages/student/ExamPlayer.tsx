@@ -30,6 +30,10 @@ export default function ExamPlayer() {
   const [timeLeft, setTimeLeft] = useState(10800);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [requiresPasscode, setRequiresPasscode] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [passcodeError, setPasscodeError] = useState('');
+  const [submittingPasscode, setSubmittingPasscode] = useState(false);
   const [isPausedByAdmin, setIsPausedByAdmin] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
@@ -48,10 +52,15 @@ export default function ExamPlayer() {
   const timeLeftRef = useRef(timeLeft);
   timeLeftRef.current = timeLeft;
 
-  useEffect(() => {
-    if (!id) return;
-    apiFetch(`/student/exams/${id}/start`, { method: 'POST' })
+  const startExam = (code?: string) => {
+    if (!id) return Promise.resolve();
+    return apiFetch(`/student/exams/${id}/start`, {
+      method: 'POST',
+      body: JSON.stringify(code !== undefined ? { passcode: code } : {})
+    })
       .then((res) => {
+        setRequiresPasscode(false);
+        setPasscodeError('');
         setExam(res.exam);
         setQuestions(res.questions || []);
         setTimeLeft(res.attempt?.timeRemainingSeconds ?? (res.exam.durationMinutes || 180) * 60);
@@ -78,11 +87,18 @@ export default function ExamPlayer() {
       .catch((err) => {
         if (err.status === 423 || err.data?.paused) {
           setIsPausedByAdmin(true);
+        } else if (err.data?.requiresPasscode) {
+          setRequiresPasscode(true);
+          setPasscodeError(code !== undefined ? err.message || 'Incorrect exam passcode.' : '');
         } else {
           setError(err.message || 'Unable to start exam');
         }
-      })
-      .finally(() => setLoading(false));
+      });
+  };
+
+  useEffect(() => {
+    if (!id) return;
+    startExam().finally(() => setLoading(false));
   }, [id]);
 
   // Periodic 10s heartbeat to detect admin pause / disable / remove / force-submit
@@ -422,6 +438,64 @@ export default function ExamPlayer() {
             Return to Dashboard
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (requiresPasscode) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!passcode.trim()) {
+              setPasscodeError('Please enter the exam passcode.');
+              return;
+            }
+            setSubmittingPasscode(true);
+            await startExam(passcode.trim());
+            setSubmittingPasscode(false);
+          }}
+          className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 shadow-sm space-y-4"
+        >
+          <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="text-center">
+            <h2 className="text-lg font-bold text-slate-900">Exam Passcode Required</h2>
+            <p className="text-xs text-slate-500 mt-1">Enter the passcode provided by your teacher/admin to unlock this exam.</p>
+          </div>
+          <div>
+            <input
+              type="password"
+              value={passcode}
+              onChange={(e) => {
+                setPasscode(e.target.value);
+                setPasscodeError('');
+              }}
+              placeholder="Enter exam passcode"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-600"
+              autoFocus
+            />
+            {passcodeError && <p className="text-xs text-rose-600 font-medium mt-1.5">{passcodeError}</p>}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/student')}
+              className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold cursor-pointer"
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              disabled={submittingPasscode}
+              className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
+            >
+              {submittingPasscode ? 'Verifying...' : 'Unlock Exam'}
+            </button>
+          </div>
+        </form>
       </div>
     );
   }
