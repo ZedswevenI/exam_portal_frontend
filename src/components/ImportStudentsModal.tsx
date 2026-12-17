@@ -115,7 +115,7 @@ export function ImportStudentsModal({ onClose, onImported }: Props) {
           <div className="text-sm font-semibold text-slate-800">
             {fileName || 'Click to upload .csv or .json file'}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">Columns: rollNo, name, email, mobile, class-sec, password (batch is auto-created from class-sec)</div>
+          <div className="text-xs text-slate-500 mt-0.5">Columns: rollNo, name, class-sec, password (email &amp; mobile optional; batch auto-created from class-sec)</div>
           <input type="file" accept=".csv,.json" onChange={handleFile} className="hidden" />
         </label>
 
@@ -158,7 +158,7 @@ export function ImportStudentsModal({ onClose, onImported }: Props) {
                     <tr key={i}>
                       <td className="px-3 py-1.5 font-mono-num text-slate-700">{r.rollNo || r['roll no'] || 'Auto'}</td>
                       <td className="px-3 py-1.5 font-medium text-slate-900">{r.name}</td>
-                      <td className="px-3 py-1.5 text-slate-600">{r.email}</td>
+                      <td className="px-3 py-1.5 text-slate-600">{r.email || '—'}</td>
                       <td className="px-3 py-1.5 text-slate-600">{r['class-sec'] || r.classSec || r.classLevel || '—'}</td>
                     </tr>
                   ))}

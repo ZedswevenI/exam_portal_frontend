@@ -267,7 +267,9 @@ export default function AdminStudents() {
                       )}
                       <td className="py-3 pr-3">
                         <div className="font-semibold text-slate-900">{st.name}</div>
-                        <div className="text-[11px] text-slate-400">{st.mobile || st.email}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {st.mobile || (st.email && !st.email.endsWith('@student.local') ? st.email : st.rollNo)}
+                        </div>
                       </td>
                       <td className="py-3 pr-3 text-xs text-slate-600">
                         {st.classLevel} · {(st.preparingFor || []).join(', ')}
