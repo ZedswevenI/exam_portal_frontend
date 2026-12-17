@@ -199,7 +199,7 @@ export default function AdminExams() {
       const payload = {
         examName,
         examCode: examCode || undefined,
-        password: password || undefined,
+        password: password.trim(),
         examCategory,
         testType: editingExam?.testType || 'practice',
         medium: editingExam?.medium || 'en',
