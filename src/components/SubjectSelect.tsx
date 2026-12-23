@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
+import { notify } from './Toast';
 
 interface SubjectSelectProps {
   value: string;
@@ -45,7 +46,7 @@ export function SubjectSelect({
       setNewName('');
       setCreating(false);
     } catch (err: any) {
-      alert(err.message || 'Failed to create subject');
+      notify.error(err.message || 'Failed to create subject');
     } finally {
       setSaving(false);
     }

@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import {
+  AtSign,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  ShieldCheck
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { CompeteEduLogo } from '../../components/CompeteEduLogo';
@@ -16,16 +22,17 @@ export default function AdminLogin() {
   const { loginUser } = useAuth();
   const navigate = useNavigate();
 
+  const activeSchoolCode = searchParams.get('school') || '';
+
   useEffect(() => {
-    const code = searchParams.get('school');
-    if (code) {
-      apiFetch(`/auth/branding?schoolCode=${encodeURIComponent(code)}`)
+    if (activeSchoolCode) {
+      apiFetch(`/auth/branding?schoolCode=${encodeURIComponent(activeSchoolCode)}`)
         .then((res) => setBranding(res.branding || null))
-        .catch(() => {});
+        .catch(() => setBranding(null));
     } else {
       setBranding(null);
     }
-  }, [searchParams]);
+  }, [activeSchoolCode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,113 +53,133 @@ export default function AdminLogin() {
   };
 
   const brandName = branding?.displayName || 'CompeteEdu';
-  const brandTagline = branding?.tagline || 'School & Super Admin Console';
 
   return (
-    <div className="min-h-screen bg-[#F4F6FA] text-slate-900 flex flex-col justify-between">
-      {/* Deep Navy + Gold Academic Header */}
-      <header className="bg-[#132257] text-white border-b-4 border-[#F5B82E] shadow-md">
-        <div className="max-w-5xl w-full mx-auto px-6 h-18 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <CompeteEduLogo
-              size={42}
-              logoUrl={branding?.logoUrl}
-              alt={brandName}
-              className="rounded-xl border-2 border-[#F5B82E]/70 shadow-sm"
-            />
-            <div>
-              <div className="font-display font-extrabold text-[#F5B82E] tracking-wide text-lg uppercase leading-tight">
-                {brandName}
-              </div>
-              <div className="text-[11px] font-medium text-slate-200">{brandTagline}</div>
+    <div
+      className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 lg:p-10 bg-[#F3F6FB] text-[#0B1736]"
+      style={{
+        backgroundImage:
+          'radial-gradient(at 15% 15%, rgba(16, 185, 129, 0.07) 0px, transparent 50%), radial-gradient(at 85% 85%, rgba(59, 130, 246, 0.09) 0px, transparent 50%)'
+      }}
+    >
+      <div className="w-full max-w-[960px] bg-white rounded-[32px] shadow-[0_24px_80px_-20px_rgba(11,23,54,0.14)] p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        {/* LEFT PANEL */}
+        <div className="lg:col-span-6 flex flex-col justify-between px-5 py-6 sm:px-9 sm:py-8">
+          {/* Prominent Student / Admin Toggle */}
+          <div className="flex items-center justify-center sm:justify-start">
+            <div
+              role="tablist"
+              aria-label="Portal Switcher"
+              className="inline-grid grid-cols-2 p-1 rounded-full bg-[#EEF3FA] border border-[#DCE5F2] shadow-2xs"
+            >
+              <Link
+                role="tab"
+                aria-selected="false"
+                to={activeSchoolCode ? `/login?school=${encodeURIComponent(activeSchoolCode)}` : '/login'}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-[#0B1736] text-xs font-semibold transition"
+              >
+                <GraduationCap className="w-3.5 h-3.5 text-slate-400" />
+                Student
+              </Link>
+              <span
+                role="tab"
+                aria-selected="true"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#090F24] text-white text-xs font-semibold shadow-sm"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#E5B94E]" />
+                Admin
+              </span>
             </div>
           </div>
 
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-white/10 hover:bg-white/20 border border-white/20 px-3.5 py-2 rounded-xl transition"
-          >
-            <ArrowLeft className="w-4 h-4 text-[#F5B82E]" />
-            Student Portal
-          </Link>
-        </div>
-      </header>
-
-      {/* Centered School / Super Admin Login Card */}
-      <div className="max-w-md w-full mx-auto px-4 my-8">
-        <div className="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
-          <div className="bg-[#132257] px-8 py-6 border-b-4 border-[#F5B82E]">
-            <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#132257] bg-[#F5B82E] px-2.5 py-0.5 rounded-full mb-2">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Administrator Access
+          {/* Center Form */}
+          <div className="my-10 max-w-[340px] w-full mx-auto">
+            <div className="mb-7">
+              <h1 className="font-serif-display text-2xl sm:text-[28px] font-semibold text-[#0B1736] tracking-tight leading-[1.18]">
+                School Exam Control &amp; Administration
+              </h1>
+              <p className="text-sm text-slate-400 mt-2">
+                Sign in to manage tests and results.
+              </p>
             </div>
-            <h1 className="font-display text-2xl font-extrabold text-white tracking-tight">
-              School &amp; Admin Sign In
-            </h1>
-            <p className="text-xs text-slate-200 mt-1">
-              Manage schools, import students &amp; questions, monitor live tests, and publish results.
-            </p>
-          </div>
 
-          <div className="p-8">
             {error && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <div className="mb-4 px-4 py-2.5 rounded-2xl bg-rose-50 text-rose-700 text-xs font-medium">
                 {error}
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">
-                  Admin Email
-                </label>
+              <div className="relative">
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50/60 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#132257]/20 focus:border-[#132257] transition"
+                  placeholder="Admin Email"
+                  aria-label="Admin Email"
+                  className="w-full pl-5 pr-11 py-3.5 rounded-full bg-[#EEF3FA] text-sm text-[#0B1736] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3B82F6]/10 transition"
                   required
                 />
+                <AtSign className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPwd ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-slate-50/60 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#132257]/20 focus:border-[#132257] transition"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPwd(!showPwd)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#132257] cursor-pointer"
-                  >
-                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+              <div className="relative">
+                <input
+                  type={showPwd ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  aria-label="Password"
+                  className="w-full pl-5 pr-11 py-3.5 rounded-full bg-[#EEF3FA] text-sm text-[#0B1736] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3B82F6]/10 transition"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPwd(!showPwd)}
+                  aria-label={showPwd ? 'Hide password' : 'Show password'}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0B1736] transition cursor-pointer"
+                >
+                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-[#132257] hover:bg-[#1c327c] text-white font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition shadow-md cursor-pointer"
+                className="w-full mt-2 rounded-full py-3.5 px-6 font-semibold text-sm text-white bg-gradient-to-r from-[#090F24] via-[#13224F] to-[#1B3373] hover:brightness-110 shadow-lg shadow-[#090F24]/20 transition-all disabled:opacity-60 cursor-pointer"
               >
-                {loading ? 'Signing in...' : 'Access Admin Console'}
-                <ArrowRight className="w-4 h-4 text-[#F5B82E]" />
+                {loading ? 'Signing in...' : 'Log In'}
               </button>
             </form>
           </div>
+
+          <div className="text-[11px] text-slate-400">
+            &copy; 2026 {brandName}
+          </div>
+        </div>
+
+        {/* RIGHT PANEL */}
+        <div className="lg:col-span-6 relative rounded-[24px] overflow-hidden bg-gradient-to-b from-[#EEF2FF] to-[#F8FAFC] min-h-[380px] sm:min-h-[460px] lg:min-h-[540px]">
+          <img
+            src="/images/admin-hero-3d.jpg"
+            alt={brandName}
+            className="w-full h-full object-cover object-top"
+          />
+
+          {/* Top-left Brand Pill */}
+          <div className="absolute top-4 left-4 pointer-events-none">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/85 backdrop-blur-md shadow-xs">
+              <CompeteEduLogo
+                size={24}
+                logoUrl={branding?.logoUrl}
+                alt={brandName}
+                className="rounded-full"
+              />
+              <span className="font-display font-bold text-xs text-[#0B1736]">{brandName}</span>
+            </div>
+          </div>
         </div>
       </div>
-
-      <footer className="border-t border-slate-200 bg-white py-3 px-6 text-center text-xs text-slate-500">
-        &copy; 2026 {brandName}. All rights reserved.
-      </footer>
     </div>
   );
 }

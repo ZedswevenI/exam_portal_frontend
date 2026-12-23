@@ -18,14 +18,17 @@ export default function AdminStudentResult() {
   }, [examId, studentId]);
 
   if (loading) {
-    return <div className="py-12 text-center text-sm text-slate-500">Building Student Performance Report...</div>;
+    return <div className="py-16 text-center text-sm text-slate-500">Building Student Performance Report...</div>;
   }
 
   if (!data) {
     return (
-      <div className="py-12 text-center">
+      <div className="glass-panel rounded-[28px] py-14 text-center">
         <p className="text-sm text-slate-600">Student result not available.</p>
-        <button onClick={() => navigate('/admin/exams')} className="mt-3 text-blue-600 text-sm font-semibold cursor-pointer">
+        <button
+          onClick={() => navigate('/admin/exams')}
+          className="mt-4 px-5 py-2 rounded-full bg-[#0B1736] text-white text-xs font-semibold cursor-pointer"
+        >
           Back to Exams
         </button>
       </div>

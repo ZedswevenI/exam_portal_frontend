@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Users, Trash2, X, Check, Search, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { notify } from '../../components/Toast';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 export default function AdminBatches() {
   const [batches, setBatches] = useState<any[]>([]);
@@ -22,6 +24,7 @@ export default function AdminBatches() {
   const [mappingBatch, setMappingBatch] = useState<any>(null);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [savingMap, setSavingMap] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
   const loadData = () => {
     setLoading(true);
@@ -81,15 +84,15 @@ export default function AdminBatches() {
       setDescription('');
       loadData();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSavingBatch(false);
     }
   };
 
   const handleDeleteBatch = async (id: string) => {
-    if (!confirm('Delete this batch?')) return;
     await apiFetch(`/admin/batches/${id}`, { method: 'DELETE' });
+    notify.success('Batch deleted');
     loadData();
   };
 
@@ -118,157 +121,173 @@ export default function AdminBatches() {
       setMappingBatch(null);
       loadData();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSavingMap(false);
     }
   };
 
+  const filteredBatches = batches
+    .filter((b) => !classFilter || b.classLevel === classFilter)
+    .filter(
+      (b) =>
+        !search ||
+        b.batchName.toLowerCase().includes(search.toLowerCase()) ||
+        b.batchCode.toLowerCase().includes(search.toLowerCase())
+    );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Batches</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Create batches and map students into them. Select batches when scheduling exams.
+          <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736] tracking-tight leading-tight">
+            Batches
+          </h1>
+          <p className="text-[13px] text-slate-500 mt-0.5">
+            Organize student cohorts and assign them to scheduled examinations.
           </p>
         </div>
-        <button
-          onClick={openCreateModal}
-          className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Create Batch
-        </button>
-      </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center justify-end gap-2 bg-white border border-indigo-100 rounded-2xl p-3.5 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-700"
+            className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white/90 text-xs font-semibold text-[#0B1736] focus:outline-none"
           >
             <option value="">All Classes</option>
             {['Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', '12th passed'].map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
+
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search batch..."
-              className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs w-44 focus:outline-none focus:border-indigo-600"
+              className="h-9 pl-9 pr-4 rounded-full border border-slate-200/80 bg-white/90 text-xs text-[#0B1736] placeholder:text-slate-400 w-44 sm:w-52 focus:bg-white focus:outline-none transition"
             />
           </div>
+
+          <button onClick={openCreateModal} className="btn-primary">
+            <Plus className="w-4 h-4 text-[#E5B94E]" />
+            Create Batch
+          </button>
+        </div>
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading batches...</div>
+        <div className="py-16 text-center text-sm text-slate-500">Loading batches...</div>
+      ) : filteredBatches.length === 0 ? (
+        <div className="glass-panel rounded-2xl py-16 text-center text-xs text-slate-500">
+          No batches found. Create your first batch to start organizing students.
+        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {batches
-            .filter((b) => !classFilter || b.classLevel === classFilter)
-            .filter(
-              (b) =>
-                !search ||
-                b.batchName.toLowerCase().includes(search.toLowerCase()) ||
-                b.batchCode.toLowerCase().includes(search.toLowerCase())
-            )
-            .map((b) => {
-            const strip =
-              b.targetExam === 'NEET'
-                ? 'from-emerald-500 to-teal-500'
-                : b.targetExam === 'JEE Advanced'
-                ? 'from-violet-500 to-purple-600'
-                : 'from-blue-500 to-indigo-600';
-            return (
-              <div key={b._id} className="bg-white border border-indigo-100 rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4 relative overflow-hidden hover:shadow-md transition">
-                <div className={`absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r ${strip}`} />
-                <div className="pt-1">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      {b.targetExam} · {b.classLevel}
-                    </span>
-                    <span className="text-xs font-mono text-slate-400">{b.batchCode}</span>
-                  </div>
-                  <h3 className="text-lg font-extrabold text-slate-900">{b.batchName}</h3>
-                  <p className="text-xs text-slate-500 mt-1">{b.description || 'Active preparation batch'}</p>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-indigo-600" />
-                    {b.studentCount || 0} mapped student(s)
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredBatches.map((b) => (
+            <div
+              key={b._id}
+              className="glass-panel rounded-2xl p-6 flex flex-col justify-between space-y-5 hover:bg-white/95 transition"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#EEF3FA] text-[#0B1736]">
+                    {b.targetExam} · {b.classLevel}
                   </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => openMapStudents(b)}
-                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Map Students
-                    </button>
-                    <button
-                      onClick={() => openEditModal(b)}
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 cursor-pointer"
-                      title="Edit batch"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteBatch(b._id)}
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer"
-                      title="Delete batch"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <span className="font-mono-num text-[11px] font-semibold text-slate-400">
+                    {b.batchCode}
+                  </span>
+                </div>
+                <h3 className="font-serif-display text-xl font-semibold text-[#0B1736]">{b.batchName}</h3>
+                <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+                  {b.description || 'Active preparation cohort'}
+                </p>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200/60 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#0B1736] inline-flex items-center gap-1.5">
+                  <span className="w-7 h-7 rounded-full bg-[#EEF3FA] flex items-center justify-center">
+                    <Users className="w-3.5 h-3.5 text-[#0B1736]" />
+                  </span>
+                  <span className="font-mono-num">{b.studentCount || 0}</span>
+                  <span className="text-slate-500 font-normal">students</span>
+                </span>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => openMapStudents(b)}
+                    className="btn-sm bg-[#0B1736] hover:bg-[#152A62] text-white"
+                  >
+                    Map
+                  </button>
+                  <button
+                    onClick={() => openEditModal(b)}
+                    className="btn-icon"
+                    title="Edit batch"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setDeleteTarget(b)}
+                    className="btn-icon hover:bg-rose-50 hover:text-rose-600"
+                    title="Delete batch"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       )}
 
       {/* Create / Edit Batch Modal */}
       {showBatchModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-900">
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="glass-modal rounded-[28px] max-w-md w-full p-7">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">
                 {editingBatch ? 'Edit Batch' : 'Create New Batch'}
               </h2>
-              <button onClick={() => setShowBatchModal(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => setShowBatchModal(false)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSaveBatch} className="space-y-3.5">
+
+            <form onSubmit={handleSaveBatch} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Batch Name *</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Batch Name *</label>
                 <input
                   value={batchName}
                   onChange={(e) => setBatchName(e.target.value)}
                   placeholder="e.g. XII JEE-C"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="pill-input w-full px-4 py-2.5 text-sm"
                   required
                 />
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Batch Code</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Batch Code</label>
                   <input
                     value={batchCode}
                     onChange={(e) => setBatchCode(e.target.value)}
                     placeholder="Auto if empty"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    className="pill-input w-full px-4 py-2.5 text-sm font-mono-num"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Target Exam</label>
-                  <select value={targetExam} onChange={(e) => setTargetExam(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Target Exam</label>
+                  <select
+                    value={targetExam}
+                    onChange={(e) => setTargetExam(e.target.value)}
+                    className="pill-input w-full px-4 py-2.5 text-xs font-semibold"
+                  >
                     <option value="JEE Main">JEE Main</option>
                     <option value="JEE Advanced">JEE Advanced</option>
                     <option value="NEET">NEET</option>
@@ -276,26 +295,43 @@ export default function AdminBatches() {
                   </select>
                 </div>
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Class</label>
-                <select value={classLevel} onChange={(e) => setClassLevel(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Class</label>
+                <select
+                  value={classLevel}
+                  onChange={(e) => setClassLevel(e.target.value)}
+                  className="pill-input w-full px-4 py-2.5 text-xs font-semibold"
+                >
                   {['Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', '12th passed'].map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Description</label>
                 <input
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Optional description"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="pill-input w-full px-4 py-2.5 text-sm"
                 />
               </div>
+
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowBatchModal(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm cursor-pointer">Cancel</button>
-                <button type="submit" disabled={savingBatch} className="px-5 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold cursor-pointer disabled:opacity-60">
+                <button
+                  type="button"
+                  onClick={() => setShowBatchModal(false)}
+                  className="px-5 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBatch}
+                  className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold shadow-md cursor-pointer disabled:opacity-60"
+                >
                   {savingBatch ? 'Saving...' : editingBatch ? 'Save Changes' : 'Create Batch'}
                 </button>
               </div>
@@ -306,26 +342,33 @@ export default function AdminBatches() {
 
       {/* Map Students Modal */}
       {mappingBatch && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="glass-modal rounded-[28px] max-w-xl w-full p-7 space-y-5">
+            <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Map Students to {mappingBatch.batchName}</h2>
-                <p className="text-xs text-slate-500">Select students who belong to this batch ({selectedStudentIds.length} selected)</p>
+                <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">
+                  Map Students to {mappingBatch.batchName}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {selectedStudentIds.length} student(s) selected
+                </p>
               </div>
-              <button onClick={() => setMappingBatch(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => setMappingBatch(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 rounded-2xl bg-[#F8FAFD] border border-slate-200/70">
               {allStudents.map((st) => {
                 const checked = selectedStudentIds.includes(st._id);
                 return (
                   <label
                     key={st._id}
-                    className={`flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-slate-50 ${
-                      checked ? 'bg-blue-50/40' : ''
+                    className={`flex items-center justify-between px-4 py-3 cursor-pointer transition ${
+                      checked ? 'bg-[#EEF3FA]' : 'hover:bg-white'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -333,36 +376,60 @@ export default function AdminBatches() {
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleStudent(st._id)}
+                        className="rounded text-[#0B1736]"
                       />
                       <div>
-                        <div className="text-sm font-semibold text-slate-900">{st.name}</div>
-                        <div className="text-xs text-slate-400">{st.rollNo} · {st.email}</div>
+                        <div className="text-sm font-semibold text-[#0B1736]">{st.name}</div>
+                        <div className="text-xs text-slate-400 font-mono-num">
+                          {st.rollNo} · {st.email}
+                        </div>
                       </div>
                     </div>
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                      Current: {st.batchName || 'Unassigned'}
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white text-slate-600 shadow-2xs">
+                      {st.batchName || 'Unassigned'}
                     </span>
                   </label>
                 );
               })}
+              {allStudents.length === 0 && (
+                <div className="py-10 text-center text-xs text-slate-400">No approved students available.</div>
+              )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setMappingBatch(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm">
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMappingBatch(null)}
+                className="px-5 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] cursor-pointer"
+              >
                 Cancel
               </button>
               <button
                 onClick={saveStudentMapping}
                 disabled={savingMap}
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-md cursor-pointer"
               >
-                <Check className="w-4 h-4" />
-                {savingMap ? 'Saving...' : 'Save Batch Mapping'}
+                <Check className="w-4 h-4 text-[#E5B94E]" />
+                {savingMap ? 'Saving...' : 'Save Mapping'}
               </button>
             </div>
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title={`Delete Batch "${deleteTarget?.batchName}"?`}
+        description="Students in this batch will remain in your roster, but the batch grouping will be removed."
+        confirmLabel="Delete Batch"
+        variant="danger"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          const id = deleteTarget._id;
+          setDeleteTarget(null);
+          await handleDeleteBatch(id);
+        }}
+      />
     </div>
   );
 }

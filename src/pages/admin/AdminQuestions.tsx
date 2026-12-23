@@ -47,55 +47,57 @@ export default function AdminQuestions() {
 
   const typeLabel = (val: string) => QUESTION_TYPE_OPTIONS.find((t) => t.value === val)?.label || val;
 
+  const filteredQuestions = questions
+    .filter((q) => !difficultyFilter || q.difficulty === difficultyFilter)
+    .filter((q) => !typeFilter || q.questionType === typeFilter);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Question Bank</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Create & manage all 8 NTA / JEE / NEET question types with LaTeX math support.
+          <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736] tracking-tight leading-tight">
+            Question Bank
+          </h1>
+          <p className="text-[13px] text-slate-500 mt-0.5">
+            {questions.length} curated items · LaTeX &amp; multi-format supported
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowImport(true)}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Upload className="w-4 h-4" />
+
+        <div className="flex items-center gap-2.5">
+          <button onClick={() => setShowImport(true)} className="btn-secondary">
+            <Upload className="w-3.5 h-3.5 text-[#C89B3C]" />
             Import Questions
           </button>
-          <button
-            onClick={() => setShowAdd(true)}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
+          <button onClick={() => setShowAdd(true)} className="btn-primary">
+            <Plus className="w-4 h-4 text-[#E5B94E]" />
             Add Question
           </button>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      {/* Filters Bar */}
+      <div className="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
           {['', ...subjects].map((s) => (
             <button
               key={s || 'all'}
               onClick={() => setSubject(s)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+              className={`h-8 px-3.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                 subject === s
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-[#0B1736] text-white shadow-xs'
+                  : 'bg-[#F5F7FB] text-slate-600 hover:bg-[#EEF3FA] hover:text-[#0B1736]'
               }`}
             >
               {s || 'All Subjects'}
             </button>
           ))}
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+            className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white text-xs font-semibold text-[#0B1736] focus:outline-none"
           >
             <option value="">All Types</option>
             {QUESTION_TYPE_OPTIONS.map((t) => (
@@ -105,7 +107,7 @@ export default function AdminQuestions() {
           <select
             value={difficultyFilter}
             onChange={(e) => setDifficultyFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+            className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white text-xs font-semibold text-[#0B1736] focus:outline-none"
           >
             <option value="">All Difficulty</option>
             <option value="easy">Easy</option>
@@ -113,19 +115,19 @@ export default function AdminQuestions() {
             <option value="hard">Hard</option>
           </select>
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && loadQuestions()}
               placeholder="Search topic or text..."
-              className="pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs w-56"
+              className="h-9 pl-9 pr-4 rounded-full border border-slate-200/80 bg-white text-xs text-[#0B1736] placeholder:text-slate-400 w-48 focus:outline-none transition"
             />
           </div>
           <button
             onClick={loadQuestions}
-            className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+            className="btn-sm h-9 bg-[#0B1736] hover:bg-[#152A62] text-white"
           >
             Search
           </button>
@@ -133,45 +135,50 @@ export default function AdminQuestions() {
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading question bank...</div>
+        <div className="py-16 text-center text-sm text-slate-500">Loading question bank...</div>
+      ) : filteredQuestions.length === 0 ? (
+        <div className="glass-panel rounded-2xl py-16 text-center text-xs text-slate-400">
+          No questions match the current filter.
+        </div>
       ) : (
-        <div className="space-y-3">
-          {questions
-            .filter((q) => !difficultyFilter || q.difficulty === difficultyFilter)
-            .filter((q) => !typeFilter || q.questionType === typeFilter)
-            .map((q) => (
-            <div key={q._id} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
+        <div className="space-y-4">
+          {filteredQuestions.map((q) => (
+            <div key={q._id} className="glass-panel rounded-2xl p-6 space-y-3 hover:bg-white/95 transition">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">
+                  <span className="font-semibold text-white bg-[#0B1736] px-3 py-1 rounded-full">
                     {q.subject}
                   </span>
-                  <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                  <span className="font-semibold text-[#0B1736] bg-[#EEF3FA] px-3 py-1 rounded-full">
                     {typeLabel(q.questionType)}
                   </span>
-                  <span className="text-slate-500 font-medium">{q.topic}</span>
-                  <span className="text-slate-400">· {q.questionCode}</span>
+                  {q.topic && <span className="text-slate-600 font-medium">{q.topic}</span>}
+                  <span className="font-mono-num text-slate-400">{q.questionCode}</span>
                 </div>
+
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-slate-500">
+                  <span className="font-mono-num text-[11px] font-semibold text-slate-500 bg-[#F5F7FB] px-2.5 py-1 rounded-full">
                     +{q.positiveMarks} / -{q.negativeMarks}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold uppercase text-[10px]">
+                  <span className="px-2.5 py-1 rounded-full bg-amber-50 text-[#9A7222] font-semibold uppercase text-[10px]">
                     {q.difficulty}
                   </span>
                   <button
                     onClick={() => handleDelete(q._id)}
-                    className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                    className="p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                    title="Delete question"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-              <div className="text-sm text-slate-900">
+
+              <div className="text-sm text-[#0B1736] leading-relaxed">
                 <MathText text={q.questionText} />
               </div>
-              <div className="text-xs text-emerald-700 font-semibold">
-                Key: {q.correctAnswer}
+
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full">
+                Key: <span className="font-mono-num">{q.correctAnswer}</span>
               </div>
             </div>
           ))}

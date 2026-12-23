@@ -1,7 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Plus, UserPlus, Users, FileText, ShieldCheck, LogOut, CheckCircle2, XCircle, X, Palette, Upload } from 'lucide-react';
+import {
+  Building2,
+  CheckCircle2,
+  FileText,
+  LogOut,
+  Palette,
+  Plus,
+  Search,
+  ShieldCheck,
+  Upload,
+  UserPlus,
+  Users,
+  X,
+  XCircle
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { notify } from '../../components/Toast';
 import { useAuth } from '../../lib/auth';
 import { CompeteEduLogo } from '../../components/CompeteEduLogo';
 
@@ -11,6 +26,7 @@ export default function SuperAdminSchools() {
   const [overview, setOverview] = useState<any>({ schoolCount: 0, adminCount: 0, studentCount: 0, examCount: 0 });
   const [schools, setSchools] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Create School Modal
   const [showCreateSchool, setShowCreateSchool] = useState(false);
@@ -79,7 +95,7 @@ export default function SuperAdminSchools() {
       setAdminPassword('Admin@123');
       loadData();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSaving(false);
     }
@@ -104,7 +120,7 @@ export default function SuperAdminSchools() {
       setNewAdminPassword('Admin@123');
       loadData();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSaving(false);
     }
@@ -118,7 +134,7 @@ export default function SuperAdminSchools() {
       });
       loadData();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     }
   };
 
@@ -157,7 +173,7 @@ export default function SuperAdminSchools() {
       setBrandingSchool(null);
       loadData();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSaving(false);
     }
@@ -168,117 +184,159 @@ export default function SuperAdminSchools() {
     navigate('/admin/login');
   };
 
+  const filteredSchools = schools.filter((s) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (s.displayName || s.schoolName || '').toLowerCase().includes(q) ||
+      (s.schoolCode || '').toLowerCase().includes(q) ||
+      (s.city || '').toLowerCase().includes(q)
+    );
+  });
+
+  const inputCls =
+    'w-full px-4 py-2.5 rounded-full bg-[#EEF3FA] text-sm text-[#0B1736] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3B82F6]/10 transition';
+
   return (
-    <div className="min-h-screen bg-[#F6F8FC] flex flex-col">
-      {/* Top Header */}
-      <header className="bg-[#0B1120] text-white border-b border-slate-800 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+    <div
+      className="min-h-screen flex flex-col bg-[#F3F6FB] text-[#0B1736]"
+      style={{
+        backgroundImage:
+          'radial-gradient(at 10% 10%, rgba(59, 130, 246, 0.08) 0px, transparent 50%), radial-gradient(at 90% 90%, rgba(200, 155, 60, 0.07) 0px, transparent 50%)'
+      }}
+    >
+      {/* Floating Frosted Oxford Sapphire Header */}
+      <div className="sticky top-0 z-30 px-4 sm:px-6 pt-4">
+        <header className="max-w-6xl mx-auto rounded-full bg-[#0B1736]/95 backdrop-blur-2xl text-white border border-white/15 shadow-[0_18px_48px_-16px_rgba(11,23,54,0.35)] px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <CompeteEduLogo size={36} className="rounded-xl shadow-md shadow-blue-500/20" />
-            <div>
-              <div className="font-display font-extrabold text-sm tracking-tight flex items-center gap-2">
+            <div className="p-0.5 rounded-full bg-gradient-to-br from-[#E5B94E]/80 to-[#C89B3C]/20">
+              <CompeteEduLogo size={34} className="rounded-full" />
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="font-display font-bold text-sm sm:text-base tracking-tight text-white">
                 CompeteEdu
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30">
-                  Super Admin
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-400">Multi-School Platform Management</div>
+              </span>
+              <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E5B94E]/15 text-[#E5B94E] border border-[#E5B94E]/30">
+                Super Admin
+              </span>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden sm:block text-right">
-              <div className="text-xs font-bold text-white">{user?.name}</div>
-              <div className="text-[10px] text-slate-400">{user?.email}</div>
+            <div className="hidden sm:flex items-center gap-2.5 px-3 py-1 rounded-full bg-white/[0.07] border border-white/10">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span className="text-xs font-medium text-slate-200">{user?.email}</span>
             </div>
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-rose-500/20 text-xs font-semibold text-slate-200 hover:text-rose-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/10 hover:bg-rose-500/20 text-xs font-semibold text-slate-100 hover:text-rose-200 transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign out
             </button>
           </div>
-        </div>
-      </header>
+        </header>
+      </div>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
-        {/* Title & CTA */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-7">
+        {/* Editorial Title & Controls */}
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-slate-900 tracking-tight">
-              Schools &amp; Admin Provisioning
+            <h1 className="font-serif-display text-3xl sm:text-[34px] font-semibold text-[#0B1736] tracking-tight leading-tight">
+              Schools &amp; Provisioning
             </h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              Create schools and assign dedicated Admin logins for each school.
+            <p className="text-sm text-slate-500 mt-1">
+              Manage partner institutions, branding, and administrator access.
             </p>
           </div>
-          <button
-            onClick={() => setShowCreateSchool(true)}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-xs cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Create School
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search schools..."
+                className="pl-9 pr-4 py-2.5 rounded-full bg-white/85 backdrop-blur-md border border-white/90 text-xs text-[#0B1736] placeholder:text-slate-400 w-48 sm:w-56 shadow-2xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1736]/10 transition"
+              />
+            </div>
+
+            <button
+              onClick={() => setShowCreateSchool(true)}
+              className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] hover:brightness-110 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-lg shadow-[#0B1736]/20 transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#E5B94E]" />
+              Create School
+            </button>
+          </div>
         </div>
 
-        {/* Summary Stats */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Unified Frosted Glass Metrics Bar */}
+        <div className="rounded-[26px] bg-white/80 backdrop-blur-xl border border-white/90 shadow-[0_14px_40px_-16px_rgba(11,23,54,0.09)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
           {[
-            { label: 'Total Schools', val: overview.schoolCount, icon: Building2, color: 'text-blue-600 bg-blue-50' },
-            { label: 'School Admins', val: overview.adminCount, icon: ShieldCheck, color: 'text-violet-600 bg-violet-50' },
-            { label: 'Total Students', val: overview.studentCount, icon: Users, color: 'text-emerald-600 bg-emerald-50' },
-            { label: 'Total Exams', val: overview.examCount, icon: FileText, color: 'text-amber-600 bg-amber-50' }
+            { label: 'Total Schools', val: overview.schoolCount, icon: Building2, iconCls: 'bg-[#EEF3FA] text-[#0B1736]' },
+            { label: 'School Admins', val: overview.adminCount, icon: ShieldCheck, iconCls: 'bg-indigo-50 text-indigo-700' },
+            { label: 'Total Students', val: overview.studentCount, icon: Users, iconCls: 'bg-emerald-50 text-emerald-700' },
+            { label: 'Total Exams', val: overview.examCount, icon: FileText, iconCls: 'bg-amber-50 text-[#9A7222]' }
           ].map((st) => (
-            <div key={st.label} className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-              <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${st.color}`}>
-                <st.icon className="w-5 h-5" />
-              </div>
+            <div key={st.label} className="p-5 sm:p-6 flex items-center justify-between gap-3">
               <div>
                 <div className="text-xs font-medium text-slate-500">{st.label}</div>
-                <div className="font-mono-num text-2xl font-extrabold text-slate-900 mt-0.5">{st.val}</div>
+                <div className="font-mono-num text-2xl sm:text-[28px] font-bold text-[#0B1736] mt-1">
+                  {st.val}
+                </div>
+              </div>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${st.iconCls}`}>
+                <st.icon className="w-4 h-4" />
               </div>
             </div>
           ))}
         </div>
 
-        {/* Schools List */}
+        {/* Schools Grid */}
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-500">Loading schools...</div>
+          <div className="py-16 text-center text-sm text-slate-500">Loading schools...</div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {schools.map((s) => (
-              <div key={s._id} className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {filteredSchools.map((s) => (
+              <div
+                key={s._id}
+                className="rounded-[28px] bg-white/85 backdrop-blur-xl border border-white/95 p-6 sm:p-7 shadow-[0_18px_44px_-18px_rgba(11,23,54,0.1)] hover:bg-white transition space-y-5"
+              >
+                {/* School Identity Header */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-3.5 min-w-0">
                     <CompeteEduLogo
-                      size={42}
+                      size={48}
                       logoUrl={s.logoUrl}
                       alt={s.displayName || s.schoolName}
-                      className="rounded-xl border border-slate-200"
+                      className="rounded-2xl border border-slate-200/80 shadow-2xs"
                     />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono-num text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF3FA] text-[#0B1736]">
                           {s.schoolCode}
                         </span>
                         <button
                           onClick={() => toggleSchoolStatus(s)}
-                          className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full cursor-pointer ${
-                            s.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full transition cursor-pointer ${
+                            s.isActive
+                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                           }`}
                         >
                           {s.isActive ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
                           {s.isActive ? 'Active' : 'Inactive'}
                         </button>
                       </div>
-                      <h2 className="font-display text-lg font-extrabold text-slate-900 mt-1.5">
+                      <h2 className="font-serif-display text-xl font-semibold text-[#0B1736] mt-1.5 truncate">
                         {s.displayName || s.schoolName}
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        {s.tagline ? `${s.tagline} · ` : ''}
-                        {[s.city, s.state].filter(Boolean).join(', ') || 'India'}
-                        {s.contactEmail ? ` · ${s.contactEmail}` : ''}
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        {[s.tagline, [s.city, s.state].filter(Boolean).join(', '), s.contactEmail]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     </div>
                   </div>
@@ -286,57 +344,64 @@ export default function SuperAdminSchools() {
                   <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
                     <button
                       onClick={() => openBrandingModal(s)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-[#0B1736] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
                     >
-                      <Palette className="w-3.5 h-3.5 text-violet-600" />
+                      <Palette className="w-3.5 h-3.5 text-[#C89B3C]" />
                       Branding
                     </button>
                     <button
                       onClick={() => setAddAdminSchool(s)}
-                      className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full bg-[#0B1736] hover:bg-[#152A62] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
                     >
-                      <UserPlus className="w-3.5 h-3.5" />
+                      <UserPlus className="w-3.5 h-3.5 text-[#E5B94E]" />
                       Add Admin
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200/60 rounded-xl p-3">
+                {/* Inline Stats Pill Row */}
+                <div className="grid grid-cols-3 gap-2.5 bg-[#F4F7FC] rounded-2xl p-3 text-center">
                   <div>
-                    <div className="text-[11px] text-slate-500">Admins</div>
-                    <div className="font-mono-num text-sm font-bold text-slate-900">{s.adminCount}</div>
+                    <div className="text-[11px] font-medium text-slate-500">Admins</div>
+                    <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.adminCount}</div>
+                  </div>
+                  <div className="border-x border-slate-200/70">
+                    <div className="text-[11px] font-medium text-slate-500">Students</div>
+                    <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.studentCount}</div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-slate-500">Students</div>
-                    <div className="font-mono-num text-sm font-bold text-slate-900">{s.studentCount}</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-slate-500">Exams</div>
-                    <div className="font-mono-num text-sm font-bold text-slate-900">{s.examCount}</div>
+                    <div className="text-[11px] font-medium text-slate-500">Exams</div>
+                    <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.examCount}</div>
                   </div>
                 </div>
 
+                {/* School Admin Logins */}
                 <div>
-                  <div className="text-xs font-bold text-slate-700 mb-2">School Admin Logins</div>
+                  <div className="text-xs font-semibold text-slate-500 mb-2.5">School Admin Logins</div>
                   {s.admins?.length ? (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       {s.admins.map((a: any) => (
                         <div
                           key={a._id}
-                          className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200/60 rounded-xl px-3 py-2"
+                          className="flex items-center justify-between gap-2 text-xs bg-[#F8FAFD] rounded-2xl px-3.5 py-2.5"
                         >
-                          <div>
-                            <span className="font-semibold text-slate-900">{a.name}</span>
-                            <span className="text-slate-400 ml-2 font-mono-num">{a.email}</span>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-7 h-7 rounded-full bg-[#0B1736] text-[#E5B94E] font-bold text-[11px] flex items-center justify-center shrink-0">
+                              {(a.name || 'A').slice(0, 1).toUpperCase()}
+                            </span>
+                            <div className="min-w-0">
+                              <span className="font-semibold text-[#0B1736]">{a.name}</span>
+                              <span className="text-slate-400 ml-2 font-mono-num truncate">{a.email}</span>
+                            </div>
                           </div>
-                          <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
-                            {a.adminRole || 'Admin'}
+                          <span className="text-[10px] font-semibold text-[#0B1736] bg-[#EEF3FA] px-2.5 py-1 rounded-full shrink-0">
+                            {a.adminRole || 'School Admin'}
                           </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-400">No admin login created yet for this school.</p>
+                    <p className="text-xs text-slate-400">No admin login created yet.</p>
                   )}
                 </div>
               </div>
@@ -345,41 +410,48 @@ export default function SuperAdminSchools() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200/80 bg-white py-3 px-6 text-center text-xs text-slate-500">
-        &copy; 2026 Suguna PIP School. All rights reserved.
+      <footer className="py-4 px-6 text-center text-[11px] text-slate-400">
+        &copy; 2026 CompeteEdu
       </footer>
 
       {/* Create School Modal */}
       {showCreateSchool && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleCreateSchool} className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateSchool}
+            className="bg-white/95 backdrop-blur-2xl rounded-[28px] max-w-lg w-full p-7 shadow-[0_28px_80px_-20px_rgba(11,23,54,0.3)] border border-white space-y-4 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-extrabold text-slate-900">Create New School</h3>
-              <button type="button" onClick={() => setShowCreateSchool(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="w-5 h-5" />
+              <h3 className="font-serif-display text-xl font-semibold text-[#0B1736]">Create New School</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateSchool(false)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">School Code *</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">School Code *</label>
                 <input
                   type="text"
                   value={schoolCode}
                   onChange={(e) => setSchoolCode(e.target.value)}
                   placeholder="e.g. DPS01"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm uppercase"
+                  className={`${inputCls} uppercase font-mono-num`}
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">School Name *</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">School Name *</label>
                 <input
                   type="text"
                   value={schoolName}
                   onChange={(e) => setSchoolName(e.target.value)}
                   placeholder="e.g. Delhi Public School"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  className={inputCls}
                   required
                 />
               </div>
@@ -387,80 +459,88 @@ export default function SuperAdminSchools() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">City</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">City</label>
                 <input
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Bengaluru"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  className={inputCls}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">State</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">State</label>
                 <input
                   type="text"
                   value={stateName}
                   onChange={(e) => setStateName(e.target.value)}
                   placeholder="Karnataka"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  className={inputCls}
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">School Contact Email</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">School Contact Email</label>
               <input
                 type="email"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
                 placeholder="office@school.edu.in"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                className={inputCls}
               />
             </div>
 
             <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#9A7222]">
                 Initial School Admin Login (Optional)
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Admin Name</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Admin Name</label>
                   <input
                     type="text"
                     value={adminName}
                     onChange={(e) => setAdminName(e.target.value)}
                     placeholder="Principal / Coordinator"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    className={inputCls}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Admin Email</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Admin Email</label>
                   <input
                     type="email"
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
                     placeholder="admin@school.edu.in"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    className={inputCls}
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Admin Password</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Admin Password</label>
                 <input
                   type="text"
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  className={inputCls}
                 />
               </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowCreateSchool(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setShowCreateSchool(false)}
+                className="px-5 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] transition cursor-pointer"
+              >
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer">
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold shadow-md cursor-pointer"
+              >
                 {saving ? 'Creating...' : 'Create School'}
               </button>
             </div>
@@ -470,118 +550,145 @@ export default function SuperAdminSchools() {
 
       {/* Add Admin Login Modal */}
       {addAdminSchool && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleAddAdmin} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAddAdmin}
+            className="bg-white/95 backdrop-blur-2xl rounded-[28px] max-w-md w-full p-7 shadow-[0_28px_80px_-20px_rgba(11,23,54,0.3)] border border-white space-y-4"
+          >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-lg font-extrabold text-slate-900">Add School Admin</h3>
-                <p className="text-xs text-slate-500">{addAdminSchool.schoolName} ({addAdminSchool.schoolCode})</p>
+                <h3 className="font-serif-display text-xl font-semibold text-[#0B1736]">Add School Admin</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {addAdminSchool.schoolName} ({addAdminSchool.schoolCode})
+                </p>
               </div>
-              <button type="button" onClick={() => setAddAdminSchool(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="w-5 h-5" />
+              <button
+                type="button"
+                onClick={() => setAddAdminSchool(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Admin Name *</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Admin Name *</label>
               <input
                 type="text"
                 value={newAdminName}
                 onChange={(e) => setNewAdminName(e.target.value)}
                 placeholder="e.g. Rajesh Kumar"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                className={inputCls}
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Admin Email *</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Admin Email *</label>
               <input
                 type="email"
                 value={newAdminEmail}
                 onChange={(e) => setNewAdminEmail(e.target.value)}
                 placeholder="admin@school.edu.in"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                className={inputCls}
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Password *</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Password *</label>
               <input
                 type="text"
                 value={newAdminPassword}
                 onChange={(e) => setNewAdminPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                className={inputCls}
                 required
               />
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setAddAdminSchool(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setAddAdminSchool(null)}
+                className="px-5 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] transition cursor-pointer"
+              >
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer">
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold shadow-md cursor-pointer"
+              >
                 {saving ? 'Saving...' : 'Create Admin Login'}
               </button>
             </div>
           </form>
         </div>
       )}
+
       {/* Edit Branding Modal */}
       {brandingSchool && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveBranding} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveBranding}
+            className="bg-white/95 backdrop-blur-2xl rounded-[28px] max-w-md w-full p-7 shadow-[0_28px_80px_-20px_rgba(11,23,54,0.3)] border border-white space-y-4"
+          >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-lg font-extrabold text-slate-900">School Logo &amp; Display Name</h3>
-                <p className="text-xs text-slate-500">Shown in School Admin &amp; Student portals ({brandingSchool.schoolCode})</p>
+                <h3 className="font-serif-display text-xl font-semibold text-[#0B1736]">School Branding</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Shown in School Admin &amp; Student portals ({brandingSchool.schoolCode})
+                </p>
               </div>
-              <button type="button" onClick={() => setBrandingSchool(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="w-5 h-5" />
+              <button
+                type="button"
+                onClick={() => setBrandingSchool(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center gap-3 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+            <div className="flex items-center gap-3 bg-[#F4F7FC] rounded-2xl p-3.5">
               <CompeteEduLogo size={44} logoUrl={brandLogoUrl} alt={brandDisplayName || 'Preview'} className="rounded-xl" />
               <div className="min-w-0">
-                <div className="font-bold text-sm text-slate-900 truncate">{brandDisplayName || brandingSchool.schoolName}</div>
+                <div className="font-bold text-sm text-[#0B1736] truncate">{brandDisplayName || brandingSchool.schoolName}</div>
                 <div className="text-xs text-slate-500 truncate">{brandTagline || 'Portal Tagline'}</div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Display Name *</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Display Name *</label>
               <input
                 type="text"
                 value={brandDisplayName}
                 onChange={(e) => setBrandDisplayName(e.target.value)}
                 placeholder="e.g. Apex National Academy"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                className={inputCls}
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Subtitle / Tagline</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Subtitle / Tagline</label>
               <input
                 type="text"
                 value={brandTagline}
                 onChange={(e) => setBrandTagline(e.target.value)}
                 placeholder="e.g. apexacademy.in"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                className={inputCls}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Logo (Upload image or paste URL)</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Logo (Upload image or paste URL)</label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={brandLogoUrl}
                   onChange={(e) => setBrandLogoUrl(e.target.value)}
                   placeholder="https://... or upload image"
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="flex-1 px-4 py-2.5 rounded-full bg-[#EEF3FA] text-xs text-[#0B1736] focus:bg-white focus:outline-none"
                 />
-                <label className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <label className="px-4 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
                   <Upload className="w-3.5 h-3.5" />
                   Upload
                   <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
@@ -591,7 +698,7 @@ export default function SuperAdminSchools() {
                 <button
                   type="button"
                   onClick={() => setBrandLogoUrl('')}
-                  className="text-[11px] text-rose-600 hover:underline mt-1 cursor-pointer"
+                  className="text-[11px] text-rose-600 hover:underline mt-1.5 ml-2 cursor-pointer"
                 >
                   Reset to default logo
                 </button>
@@ -599,10 +706,18 @@ export default function SuperAdminSchools() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setBrandingSchool(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setBrandingSchool(null)}
+                className="px-5 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] transition cursor-pointer"
+              >
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer">
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold shadow-md cursor-pointer"
+              >
                 {saving ? 'Saving...' : 'Save Branding'}
               </button>
             </div>

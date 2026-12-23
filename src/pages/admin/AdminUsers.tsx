@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Shield, Trash2, Check, X, Search } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { notify } from '../../components/Toast';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 const ALL_MENUS = [
   { key: 'overview', label: 'Overview' },
@@ -30,6 +32,7 @@ export default function AdminUsers() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
   const loadUsers = () => {
     apiFetch('/admin/users')
@@ -65,7 +68,7 @@ export default function AdminUsers() {
       setEmail('');
       loadUsers();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     }
   };
 
@@ -85,7 +88,7 @@ export default function AdminUsers() {
         prev.map((item) => (item._id === u._id ? { ...item, allowedMenus: nextMenus } : item))
       );
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSavingId(null);
     }
@@ -105,102 +108,104 @@ export default function AdminUsers() {
         )
       );
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSavingId(null);
     }
   };
 
   const handleDeleteUser = async (id: string) => {
-    if (!confirm('Delete this admin/staff user?')) return;
     try {
       await apiFetch(`/admin/users/${id}`, { method: 'DELETE' });
+      notify.success('Staff user deleted');
       loadUsers();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     }
   };
+
+  const filteredUsers = users
+    .filter((u) => !roleFilter || (u.adminRole || 'Super Admin') === roleFilter)
+    .filter(
+      (u) =>
+        !search ||
+        u.name?.toLowerCase().includes(search.toLowerCase()) ||
+        u.email?.toLowerCase().includes(search.toLowerCase())
+    );
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">User Management</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Assign roles and select which menus each user can access in CompeteEdu.
+          <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736] tracking-tight leading-tight">
+            User Management
+          </h1>
+          <p className="text-[13px] text-slate-500 mt-0.5">
+            Assign staff roles and granular menu permissions.
           </p>
         </div>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-xs cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Add User
+
+        <button onClick={() => setShowAdd(true)} className="btn-primary">
+          <Plus className="w-4 h-4 text-[#E5B94E]" />
+          Add Staff User
         </button>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-indigo-100 rounded-2xl p-3.5 shadow-xs">
+      <div className="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
           {['', ...Object.keys(ROLE_PRESETS)].map((r) => (
             <button
               key={r || 'all'}
               onClick={() => setRoleFilter(r)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+              className={`h-8 px-3.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                 roleFilter === r
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-transparent'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-indigo-50'
+                  ? 'bg-[#0B1736] text-white shadow-xs'
+                  : 'bg-[#F5F7FB] text-slate-600 hover:bg-[#EEF3FA] hover:text-[#0B1736]'
               }`}
             >
               {r || 'All Roles'}
             </button>
           ))}
         </div>
+
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search user or email..."
-            className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs w-48 focus:outline-none focus:border-indigo-600"
+            className="h-9 pl-9 pr-4 rounded-full border border-slate-200/80 bg-white text-xs text-[#0B1736] placeholder:text-slate-400 w-52 focus:outline-none transition"
           />
         </div>
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading users...</div>
+        <div className="py-16 text-center text-sm text-slate-500">Loading users...</div>
       ) : (
         <div className="space-y-4">
-          {users
-            .filter((u) => !roleFilter || (u.adminRole || 'Super Admin') === roleFilter)
-            .filter(
-              (u) =>
-                !search ||
-                u.name?.toLowerCase().includes(search.toLowerCase()) ||
-                u.email?.toLowerCase().includes(search.toLowerCase())
-            )
-            .map((u) => {
+          {filteredUsers.map((u) => {
             const userMenus: string[] = u.allowedMenus || ALL_MENUS.map((m) => m.key);
             return (
-              <div key={u._id} className="bg-white border border-indigo-100 rounded-2xl p-5 shadow-sm space-y-4">
+              <div key={u._id} className="glass-panel rounded-2xl p-6 space-y-4 hover:bg-white/95 transition">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-full bg-[#0B1736] text-[#E5B94E] font-bold flex items-center justify-center shrink-0">
                       <Shield className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="font-extrabold text-slate-900">{u.name}</div>
-                      <div className="text-xs text-slate-500">{u.email}</div>
+                      <div className="font-semibold text-[#0B1736] text-base">{u.name}</div>
+                      <div className="text-xs text-slate-400 font-mono-num">{u.email}</div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <select
                       value={u.adminRole || 'Super Admin'}
                       disabled={savingId === u._id}
                       onChange={(e) => handleUserRoleChange(u, e.target.value)}
-                      className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 text-indigo-800 text-xs font-bold"
+                      className="px-4 py-2 rounded-full bg-[#EEF3FA] text-[#0B1736] text-xs font-semibold focus:outline-none"
                     >
                       {Object.keys(ROLE_PRESETS).map((role) => (
                         <option key={role} value={role}>
@@ -210,8 +215,8 @@ export default function AdminUsers() {
                     </select>
 
                     <button
-                      onClick={() => handleDeleteUser(u._id)}
-                      className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 cursor-pointer"
+                      onClick={() => setDeleteTarget(u)}
+                      className="p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
                       title="Delete user"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -219,8 +224,8 @@ export default function AdminUsers() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                <div className="pt-3 border-t border-slate-200/60">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
                     Menu Permissions
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -232,10 +237,10 @@ export default function AdminUsers() {
                           type="button"
                           disabled={savingId === u._id}
                           onClick={() => handleToggleUserMenu(u, m.key)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition cursor-pointer ${
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
                             active
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                              : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : 'bg-[#F5F7FB] text-slate-400 hover:bg-[#EEF3FA] hover:text-slate-600'
                           }`}
                         >
                           {active && <Check className="w-3.5 h-3.5 text-emerald-600" />}
@@ -252,53 +257,58 @@ export default function AdminUsers() {
       )}
 
       {showAdd && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-extrabold text-slate-900">Create Staff / Admin User</h2>
-              <button onClick={() => setShowAdd(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="glass-modal rounded-[28px] max-w-md w-full p-7">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">
+                Create Staff / Admin User
+              </h2>
+              <button
+                onClick={() => setShowAdd(false)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleCreateUser} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Name *</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Name *</label>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Exam Coordinator"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="pill-input w-full px-4 py-2.5 text-sm"
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Email *</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="staff@competeedu.com"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                  placeholder="staff@school.edu"
+                  className="pill-input w-full px-4 py-2.5 text-sm"
                   required
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Password</label>
                   <input
                     type="text"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    className="pill-input w-full px-4 py-2.5 text-sm"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Role</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Role</label>
                   <select
                     value={adminRole}
                     onChange={(e) => handleRolePresetChange(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                    className="pill-input w-full px-4 py-2.5 text-xs font-semibold"
                   >
                     {Object.keys(ROLE_PRESETS).map((role) => (
                       <option key={role} value={role}>
@@ -310,15 +320,15 @@ export default function AdminUsers() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-2">Select Allowed Menus</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-2">Allowed Menus</label>
                 <div className="grid grid-cols-2 gap-2">
                   {ALL_MENUS.map((m) => (
                     <label
                       key={m.key}
-                      className={`flex items-center gap-2 p-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+                      className={`flex items-center gap-2 px-3 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition ${
                         allowedMenus.includes(m.key)
-                          ? 'bg-blue-50 border-blue-300 text-blue-800'
-                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                          ? 'bg-[#EEF3FA] text-[#0B1736]'
+                          : 'bg-[#F8FAFD] text-slate-500'
                       }`}
                     >
                       <input
@@ -333,12 +343,16 @@ export default function AdminUsers() {
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm">
+                <button
+                  type="button"
+                  onClick={() => setShowAdd(false)}
+                  className="px-5 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] cursor-pointer"
+                >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-semibold cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold shadow-md cursor-pointer"
                 >
                   Create User
                 </button>
@@ -347,6 +361,20 @@ export default function AdminUsers() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title={`Delete Staff User "${deleteTarget?.name}"?`}
+        description="This staff account will immediately lose access to the Admin Console."
+        confirmLabel="Delete User"
+        variant="danger"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          const id = deleteTarget._id;
+          setDeleteTarget(null);
+          await handleDeleteUser(id);
+        }}
+      />
     </div>
   );
 }

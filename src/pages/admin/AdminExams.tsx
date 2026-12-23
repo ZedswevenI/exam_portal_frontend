@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Plus, Send, Pause, Play, Award, Trash2, Copy, X, BookPlus, Activity, Search, Upload, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { notify } from '../../components/Toast';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { StatusBadge } from '../../components/StatusBadge';
 import { MathText } from '../../components/MathText';
 import { QuestionCreatorModal, QUESTION_TYPE_OPTIONS } from '../../components/QuestionCreatorModal';
@@ -39,7 +41,7 @@ export default function AdminExams() {
   const [scheduledStart, setScheduledStart] = useState('');
   const [scheduledEnd, setScheduledEnd] = useState('');
   const [autoPublishAt, setAutoPublishAt] = useState('');
-  const [targetBatches, setTargetBatches] = useState<string[]>(['XII JEE-A']);
+  const [targetBatches, setTargetBatches] = useState<string[]>([]);
   const [description, setDescription] = useState('');
   const [sections, setSections] = useState<SectionDraft[]>([
     { sectionId: 'PHY-A', sectionName: 'Physics · Section A', subject: 'Physics', questionType: 'mcq_single', positiveMarks: 4, negativeMarks: 1, numberOfQuestions: 20 },
@@ -59,6 +61,11 @@ export default function AdminExams() {
   const [showImportQuestions, setShowImportQuestions] = useState(false);
   const [leaderboard, setLeaderboard] = useState<any>(null);
   const [monitorExam, setMonitorExam] = useState<any>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    exam: any;
+    type: 'publish' | 'pause' | 'publish-result' | 'delete';
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [availableBatches, setAvailableBatches] = useState<any[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<string[]>(['Physics', 'Chemistry', 'Mathematics', 'Biology']);
@@ -97,7 +104,7 @@ export default function AdminExams() {
       setNewCategoryName('');
       setShowNewCategory(false);
     } catch (err: any) {
-      alert(err.message || 'Failed to create category');
+      notify.error(err.message || 'Failed to create category');
     } finally {
       setCreatingCategory(false);
     }
@@ -146,7 +153,7 @@ export default function AdminExams() {
     setScheduledStart('');
     setScheduledEnd('');
     setAutoPublishAt('');
-    setTargetBatches(availableBatches.length ? [availableBatches[0].batchName] : ['XII JEE-A']);
+    setTargetBatches(availableBatches.length ? [availableBatches[0].batchName] : []);
     setDescription('');
     setSections([
       { sectionId: 'PHY-A', sectionName: 'Physics · Section A', subject: 'Physics', questionType: 'mcq_single', positiveMarks: 4, negativeMarks: 1, numberOfQuestions: 20 },
@@ -235,7 +242,7 @@ export default function AdminExams() {
       setDescription('');
       loadExams();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setSavingExam(false);
     }
@@ -247,10 +254,10 @@ export default function AdminExams() {
         method: 'POST',
         body: JSON.stringify({ goLiveNow: true })
       });
-      if (res.message) alert(res.message);
+      if (res.message) notify.success(res.message);
       loadExams();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     }
   };
 
@@ -263,8 +270,8 @@ export default function AdminExams() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this exam and all its attempts?')) return;
     await apiFetch(`/admin/exams/${id}`, { method: 'DELETE' });
+    notify.success('Exam deleted');
     loadExams();
   };
 
@@ -321,22 +328,21 @@ export default function AdminExams() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Tests & Schedule</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Create exams with full sections, calculator & passcode rules, publish live, pause/resume, and publish results.
+          <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736] tracking-tight leading-tight">
+            Tests &amp; Schedule
+          </h1>
+          <p className="text-[13px] text-slate-500 mt-0.5">
+            Configure exam patterns, publish live, monitor candidates, and release results.
           </p>
         </div>
-        <button
-          onClick={openCreateModal}
-          className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
+        <button onClick={openCreateModal} className="btn-primary">
+          <Plus className="w-4 h-4 text-[#E5B94E]" />
           Create Exam
         </button>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-indigo-100 rounded-2xl p-3.5 shadow-xs">
+      <div className="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
           {[
             { key: '', label: 'All' },
@@ -349,10 +355,10 @@ export default function AdminExams() {
             <button
               key={st.key || 'all'}
               onClick={() => setStatusFilter(st.key)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+              className={`h-8 px-3.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                 statusFilter === st.key
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-transparent'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-indigo-50'
+                  ? 'bg-[#0B1736] text-white shadow-xs'
+                  : 'bg-[#F5F7FB] text-slate-600 hover:bg-[#EEF3FA] hover:text-[#0B1736]'
               }`}
             >
               {st.label}
@@ -363,7 +369,7 @@ export default function AdminExams() {
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-700"
+            className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white text-xs font-semibold text-[#0B1736] focus:outline-none"
           >
             <option value="">All Categories</option>
             {categories.map((cat) => (
@@ -371,20 +377,20 @@ export default function AdminExams() {
             ))}
           </select>
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search exam or code..."
-              className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs w-48 focus:outline-none focus:border-indigo-600"
+              className="h-9 pl-9 pr-4 rounded-full border border-slate-200/80 bg-white text-xs text-[#0B1736] placeholder:text-slate-400 w-48 focus:outline-none transition"
             />
           </div>
         </div>
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500">Loading exams...</div>
+        <div className="py-16 text-center text-sm text-slate-500">Loading exams...</div>
       ) : (
         <div className="space-y-4">
           {exams
@@ -399,68 +405,68 @@ export default function AdminExams() {
             .map((ex) => (
             <div
               key={ex._id}
-              className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              className="glass-panel rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-white/95 transition"
             >
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                  <span className="font-mono-num text-[11px] font-bold px-3 py-1 rounded-full bg-[#EEF3FA] text-[#0B1736]">
                     {ex.examCategory} · {ex.examCode}
                   </span>
                   <StatusBadge status={ex.status} />
                   {ex.calculatorType && ex.calculatorType !== 'none' && (
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-blue-50 text-blue-700">
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
                       Calc: {ex.calculatorType}
                     </span>
                   )}
                   <span className="text-xs text-slate-400">Batches: {(ex.targetBatches || []).join(', ')}</span>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">{ex.examName}</h3>
-                <p className="text-xs text-slate-500">
-                  {ex.linkedQuestionCount || ex.totalQuestions} Questions · {ex.totalMarks} Marks · {ex.durationMinutes} mins ·{' '}
-                  {ex.attemptCount || 0} student attempts
+                <h3 className="font-serif-display text-xl font-semibold text-[#0B1736]">{ex.examName}</h3>
+                <p className="text-xs text-slate-500 font-mono-num">
+                  {ex.linkedQuestionCount || ex.totalQuestions} Qs · {ex.totalMarks} Marks · {ex.durationMinutes} min ·{' '}
+                  {ex.attemptCount || 0} attempts
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => openManageQuestions(ex)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
-                  <BookPlus className="w-3.5 h-3.5 text-blue-600" />
+                  <BookPlus className="w-3.5 h-3.5 text-[#C89B3C]" />
                   Questions ({ex.linkedQuestionCount || 0})
                 </button>
 
                 {ex.status === 'draft' && (
                   <button
-                    onClick={() => handleAction(ex._id, 'publish')}
-                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => setConfirmAction({ exam: ex, type: 'publish' })}
+                    className="px-4 py-2 rounded-full bg-gradient-to-r from-[#0B1736] to-[#1E3A8A] hover:brightness-110 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5" /> Publish Live
+                    <Send className="w-3.5 h-3.5 text-[#E5B94E]" /> Publish Live
                   </button>
                 )}
 
                 {(ex.status === 'live' || ex.status === 'published') && (
                   <button
-                    onClick={() => handleAction(ex._id, 'pause')}
-                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => setConfirmAction({ exam: ex, type: 'pause' })}
+                    className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Pause className="w-3.5 h-3.5" /> Pause Exam
+                    <Pause className="w-3.5 h-3.5" /> Pause
                   </button>
                 )}
 
                 {ex.status === 'paused' && (
                   <button
                     onClick={() => handleAction(ex._id, 'resume')}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Play className="w-3.5 h-3.5" /> Resume Exam
+                    <Play className="w-3.5 h-3.5" /> Resume
                   </button>
                 )}
 
                 {['live', 'paused', 'ended'].includes(ex.status) && (
                   <button
-                    onClick={() => handleAction(ex._id, 'publish-result')}
-                    className="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => setConfirmAction({ exam: ex, type: 'publish-result' })}
+                    className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Award className="w-3.5 h-3.5" /> Publish Results
                   </button>
@@ -468,45 +474,45 @@ export default function AdminExams() {
 
                 <button
                   onClick={() => openLeaderboard(ex)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  className="px-3.5 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] transition cursor-pointer"
                 >
                   Results
                 </button>
 
                 <button
                   onClick={() => setMonitorExam(ex)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
                     ex.status === 'live' || ex.status === 'paused'
-                      ? 'bg-slate-900 hover:bg-slate-800 text-white'
-                      : 'border border-slate-200 hover:bg-slate-50 text-slate-700'
+                      ? 'bg-[#0B1736] hover:bg-[#152A62] text-white'
+                      : 'bg-[#F5F7FB] hover:bg-[#EBF0F8] text-[#0B1736]'
                   }`}
                 >
-                  <Activity className={`w-3.5 h-3.5 ${ex.status === 'live' || ex.status === 'paused' ? 'text-emerald-400' : 'text-blue-600'}`} />
-                  {ex.status === 'live' || ex.status === 'paused' ? 'Live Monitor' : 'History & Logs'}
+                  <Activity className={`w-3.5 h-3.5 ${ex.status === 'live' || ex.status === 'paused' ? 'text-emerald-400' : 'text-[#C89B3C]'}`} />
+                  {ex.status === 'live' || ex.status === 'paused' ? 'Live Monitor' : 'Logs'}
                 </button>
 
                 <button
                   onClick={() => openEditModal(ex)}
-                  className="p-2 rounded-xl border border-slate-200 hover:bg-indigo-50 text-slate-500 hover:text-indigo-700 cursor-pointer"
+                  className="p-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-slate-500 hover:text-[#0B1736] transition cursor-pointer"
                   title="Edit exam"
                 >
-                  <Pencil className="w-4 h-4" />
+                  <Pencil className="w-3.5 h-3.5" />
                 </button>
 
                 <button
                   onClick={() => handleDuplicate(ex._id)}
-                  className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  className="p-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-slate-500 hover:text-[#0B1736] transition cursor-pointer"
                   title="Duplicate exam"
                 >
-                  <Copy className="w-4 h-4" />
+                  <Copy className="w-3.5 h-3.5" />
                 </button>
 
                 <button
-                  onClick={() => handleDelete(ex._id)}
-                  className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 cursor-pointer"
+                  onClick={() => setConfirmAction({ exam: ex, type: 'delete' })}
+                  className="p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
                   title="Delete exam"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -516,17 +522,20 @@ export default function AdminExams() {
 
       {/* Create Exam Modal (All Academy Frontend Options) */}
       {showCreate && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-xl my-8 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="glass-modal rounded-[28px] max-w-3xl w-full p-7 my-8 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-5 pb-3 border-b border-slate-100">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">
                   {editingExam ? 'Edit Examination' : 'Create New Examination'}
                 </h2>
-                <p className="text-xs text-slate-500">Configure pattern, schedule, passcode, calculator & sections</p>
+                <p className="text-xs text-slate-500 mt-0.5">Configure pattern, schedule, passcode, calculator &amp; sections</p>
               </div>
-              <button onClick={() => { setShowCreate(false); setEditingExam(null); }} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="w-5 h-5" />
+              <button
+                onClick={() => { setShowCreate(false); setEditingExam(null); }}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -721,23 +730,24 @@ export default function AdminExams() {
                   Target Batches (who will write this exam)
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {(availableBatches.length
-                    ? availableBatches.map((b) => b.batchName)
-                    : ['XII JEE-A', 'XII JEE-B', 'XII NEET', 'XI JEE', 'XI NEET']
-                  ).map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => toggleBatch(b)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
-                        targetBatches.includes(b)
-                          ? 'bg-blue-50 border-blue-600 text-blue-700'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {b}
-                    </button>
-                  ))}
+                  {availableBatches.length === 0 ? (
+                    <span className="text-xs text-slate-400">No batches found in database. Create a batch first.</span>
+                  ) : (
+                    availableBatches.map((b) => (
+                      <button
+                        key={b._id || b.batchName}
+                        type="button"
+                        onClick={() => toggleBatch(b.batchName)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
+                          targetBatches.includes(b.batchName)
+                            ? 'bg-blue-50 border-blue-600 text-blue-700'
+                            : 'border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {b.batchName}
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -747,10 +757,18 @@ export default function AdminExams() {
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => { setShowCreate(false); setEditingExam(null); }} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => { setShowCreate(false); setEditingExam(null); }}
+                  className="px-5 py-2.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] cursor-pointer"
+                >
                   Cancel
                 </button>
-                <button type="submit" disabled={savingExam} className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-60">
+                <button
+                  type="submit"
+                  disabled={savingExam}
+                  className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold shadow-md cursor-pointer disabled:opacity-60"
+                >
                   {savingExam ? 'Saving...' : editingExam ? 'Save Changes' : 'Create Draft'}
                 </button>
               </div>
@@ -761,19 +779,19 @@ export default function AdminExams() {
 
       {/* Manage Exam Questions Modal */}
       {activeExam && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-xl my-8 max-h-[90vh] overflow-y-auto space-y-6">
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="glass-modal rounded-[28px] max-w-4xl w-full p-7 my-8 max-h-[90vh] overflow-y-auto space-y-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">{activeExam.examName} · Questions</h2>
-                <p className="text-xs text-slate-500">{examQuestions.length} questions currently in this paper</p>
+                <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">{activeExam.examName} · Questions</h2>
+                <p className="text-xs text-slate-500 mt-0.5">{examQuestions.length} questions currently in this paper</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setShowImportQuestions(true)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-[#0B1736] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5" />
+                  <Upload className="w-3.5 h-3.5 text-[#C89B3C]" />
                   Import Questions
                 </button>
                 <button
@@ -781,12 +799,15 @@ export default function AdminExams() {
                     setEditingQuestion(null);
                     setShowQuestionCreator(true);
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold shadow-xs cursor-pointer"
                 >
-                  + Add New Question (All 8 Types)
+                  + Add New Question
                 </button>
-                <button onClick={() => setActiveExam(null)} className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
-                  <X className="w-5 h-5" />
+                <button
+                  onClick={() => setActiveExam(null)}
+                  className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -830,7 +851,7 @@ export default function AdminExams() {
                               openManageQuestions(activeExam);
                               loadExams();
                             } catch (err: any) {
-                              alert(err.message || 'Failed to delete question');
+                              notify.error(err.message || 'Failed to delete question');
                             }
                           }}
                           className="p-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer"
@@ -979,43 +1000,48 @@ export default function AdminExams() {
 
       {/* Leaderboard Modal */}
       {leaderboard && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-900">{leaderboard.exam?.examName} · Results</h2>
-              <button onClick={() => setLeaderboard(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+        <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="glass-modal rounded-[28px] max-w-2xl w-full p-7">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">
+                {leaderboard.exam?.examName} · Results
+              </h2>
+              <button
+                onClick={() => setLeaderboard(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#0B1736] hover:bg-[#EEF3FA] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
             {leaderboard.attempts?.length === 0 ? (
-              <p className="text-sm text-slate-500 py-6 text-center">No student submissions yet.</p>
+              <p className="text-sm text-slate-500 py-8 text-center">No student submissions yet.</p>
             ) : (
               <table className="w-full text-sm text-left">
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs text-slate-400">
-                    <th className="pb-2">Rank</th>
-                    <th className="pb-2">Student</th>
-                    <th className="pb-2">Batch</th>
-                    <th className="pb-2 text-right">Score</th>
-                    <th className="pb-2 text-right">Accuracy</th>
-                    <th className="pb-2 text-right">Report</th>
+                  <tr className="border-b border-slate-200/70 text-[11px] text-slate-400 uppercase tracking-wider">
+                    <th className="pb-2.5">Rank</th>
+                    <th className="pb-2.5">Student</th>
+                    <th className="pb-2.5">Batch</th>
+                    <th className="pb-2.5 text-right">Score</th>
+                    <th className="pb-2.5 text-right">Accuracy</th>
+                    <th className="pb-2.5 text-right">Report</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {leaderboard.attempts.map((a: any, i: number) => (
-                    <tr key={a._id}>
-                      <td className="py-2.5 font-bold">#{a.rank || i + 1}</td>
-                      <td className="py-2.5 font-medium text-slate-900">{a.studentId?.name || 'Student'}</td>
-                      <td className="py-2.5 text-xs text-slate-500">{a.studentId?.batchName}</td>
-                      <td className="py-2.5 text-right font-bold text-blue-700">
+                    <tr key={a._id} className="hover:bg-[#EEF3FA]/45 transition">
+                      <td className="py-3 font-mono-num font-bold text-[#0B1736]">#{a.rank || i + 1}</td>
+                      <td className="py-3 font-semibold text-[#0B1736]">{a.studentId?.name || 'Student'}</td>
+                      <td className="py-3 text-xs text-slate-500">{a.studentId?.batchName}</td>
+                      <td className="py-3 text-right font-mono-num font-bold text-[#0B1736]">
                         {a.obtainedMarks} / {a.totalMarks}
                       </td>
-                      <td className="py-2.5 text-right text-slate-600">{a.accuracy}%</td>
-                      <td className="py-2.5 text-right">
+                      <td className="py-3 text-right font-mono-num text-slate-600">{a.accuracy}%</td>
+                      <td className="py-3 text-right">
                         {a.studentId?._id && (
                           <button
                             onClick={() => navigate(`/admin/exams/${leaderboard.exam._id}/student-result/${a.studentId._id}`)}
-                            className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 text-xs font-semibold transition cursor-pointer"
+                            className="px-3 py-1 rounded-full bg-[#EEF3FA] hover:bg-[#0B1736] hover:text-white text-[#0B1736] text-xs font-semibold transition cursor-pointer"
                           >
                             View Report
                           </button>
@@ -1032,6 +1058,60 @@ export default function AdminExams() {
       {monitorExam && (
         <LiveMonitorModal exam={monitorExam} onClose={() => setMonitorExam(null)} />
       )}
+
+      <ConfirmDialog
+        open={!!confirmAction}
+        title={
+          confirmAction?.type === 'delete'
+            ? `Delete "${confirmAction.exam.examName}"?`
+            : confirmAction?.type === 'publish-result'
+            ? `Publish Results for "${confirmAction.exam.examName}"?`
+            : confirmAction?.type === 'pause'
+            ? `Pause "${confirmAction.exam.examName}"?`
+            : `Publish "${confirmAction?.exam.examName}" Live?`
+        }
+        description={
+          confirmAction?.type === 'delete'
+            ? 'This will permanently delete the exam and all student attempts. This action cannot be undone.'
+            : confirmAction?.type === 'publish-result'
+            ? 'All active attempts will be evaluated and students will immediately see their scorecards, ranks, and solutions.'
+            : confirmAction?.type === 'pause'
+            ? 'Active student sessions will be temporarily locked until you resume the exam.'
+            : 'Students in the assigned batches will immediately be able to start this exam.'
+        }
+        confirmLabel={
+          confirmAction?.type === 'delete'
+            ? 'Delete Exam'
+            : confirmAction?.type === 'publish-result'
+            ? 'Publish Results'
+            : confirmAction?.type === 'pause'
+            ? 'Pause Exam'
+            : 'Publish Live'
+        }
+        variant={
+          confirmAction?.type === 'delete'
+            ? 'danger'
+            : confirmAction?.type === 'pause'
+            ? 'warning'
+            : 'primary'
+        }
+        busy={confirmBusy}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async () => {
+          if (!confirmAction) return;
+          setConfirmBusy(true);
+          try {
+            if (confirmAction.type === 'delete') {
+              await handleDelete(confirmAction.exam._id);
+            } else {
+              await handleAction(confirmAction.exam._id, confirmAction.type);
+            }
+          } finally {
+            setConfirmBusy(false);
+            setConfirmAction(null);
+          }
+        }}
+      />
     </div>
   );
 }

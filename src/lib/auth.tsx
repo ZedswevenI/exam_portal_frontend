@@ -1,5 +1,15 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiFetch, getToken, setToken, clearToken } from './api';
+import { useLocation } from 'react-router-dom';
+import {
+  apiFetch,
+  getToken,
+  setToken,
+  clearToken,
+  getPortalScope,
+  getStoredUser,
+  setStoredUser,
+  PortalScope
+} from './api';
 
 export interface User {
   _id: string;
@@ -41,42 +51,44 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    try {
-      const cached = localStorage.getItem('exam_portal_user');
-      return cached ? JSON.parse(cached) : null;
-    } catch {
-      return null;
-    }
-  });
+  const location = useLocation();
+  const scope: PortalScope = getPortalScope(location.pathname);
+
+  const [user, setUser] = useState<User | null>(() => getStoredUser(scope));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = getToken();
+    const token = getToken(scope);
+    const cached = getStoredUser(scope);
+    setUser(cached);
+
     if (!token) {
       setLoading(false);
       return;
     }
+
+    setLoading(true);
     apiFetch<{ user: User }>('/auth/me')
       .then((res) => {
         setUser(res.user);
-        localStorage.setItem('exam_portal_user', JSON.stringify(res.user));
+        setStoredUser(res.user, scope);
       })
       .catch(() => {
-        clearToken();
+        clearToken(scope);
         setUser(null);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [scope]);
 
   const loginUser = (token: string, u: User) => {
-    setToken(token);
-    localStorage.setItem('exam_portal_user', JSON.stringify(u));
+    const targetScope: PortalScope = u.role === 'student' ? 'student' : 'admin';
+    setToken(token, targetScope);
+    setStoredUser(u, targetScope);
     setUser(u);
   };
 
   const logout = () => {
-    clearToken();
+    clearToken(scope);
     setUser(null);
   };
 

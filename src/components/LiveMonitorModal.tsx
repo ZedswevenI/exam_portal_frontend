@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, RefreshCw, Ban, CheckCircle, Send, UserX, Activity, ShieldAlert, History } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { notify } from './Toast';
 
 interface Props {
   exam: any;
@@ -36,7 +37,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
 
   const handleStudentAction = async (
     studentId: string,
-    action: 'disable' | 'enable' | 'remove' | 'force-submit',
+    action: 'disable' | 'enable' | 'unlock' | 'remove' | 'force-submit',
     studentName: string
   ) => {
     if (action === 'remove' && !confirm(`Remove ${studentName} from ${exam.examName}? Their attempt will be deleted.`)) {
@@ -53,7 +54,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
       });
       loadMonitor();
     } catch (err: any) {
-      alert(err.message);
+      notify.error(err.message);
     } finally {
       setBusyStudent(null);
     }
@@ -263,6 +264,13 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
                             Started
                           </span>
                         )}
+                        {st.examState === 'locked' && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-300">
+                            {(st.violations || []).some((v: any) => v.type === 'tab_switch' || v.type === 'window_blur')
+                              ? 'Locked · Tab Switch'
+                              : 'Locked · Screen Exit'}
+                          </span>
+                        )}
                         {st.examState === 'not_started' && (
                           <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
                             {isLiveExam ? 'Not Started' : 'Not Written'}
@@ -317,6 +325,16 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
                                 className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <Ban className="w-3 h-3" /> Disable
+                              </button>
+                            )}
+
+                            {st.examState === 'locked' && (
+                              <button
+                                disabled={busyStudent === st.studentId}
+                                onClick={() => handleStudentAction(st.studentId, 'unlock', st.name)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <CheckCircle className="w-3 h-3" /> Resume
                               </button>
                             )}
 

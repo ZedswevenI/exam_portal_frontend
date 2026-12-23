@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { notify } from './Toast';
 import { MathText } from './MathText';
 import { SubjectSelect } from './SubjectSelect';
 
@@ -154,7 +155,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
           .map((o) => o.key)
           .join(',');
         if (!finalCorrectAnswer) {
-          alert('Please select at least one correct option.');
+          notify.error('Please select at least one correct option.');
           setSaving(false);
           return;
         }
@@ -215,7 +216,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
       onSaved();
       onClose();
     } catch (err: any) {
-      alert(err.message || 'Failed to save question');
+      notify.error(err.message || 'Failed to save question');
     } finally {
       setSaving(false);
     }

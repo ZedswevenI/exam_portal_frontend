@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Clock, PauseCircle, Info, CheckCircle2, AlertTriangle, ShieldAlert, Lock } from 'lucide-react';
+import { Clock, PauseCircle, Info, CheckCircle2, AlertTriangle, ShieldAlert, Lock, Calculator } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { MathText } from '../../components/MathText';
 import { engageScreenLock, releaseScreenLock, playAlertTone } from '../../lib/examLock';
 import { CompeteEduLogo } from '../../components/CompeteEduLogo';
+import { CalculatorModal } from '../../components/CalculatorModal';
 
 interface AnswerState {
   questionId: string;
@@ -35,15 +36,17 @@ export default function ExamPlayer() {
   const [passcodeError, setPasscodeError] = useState('');
   const [submittingPasscode, setSubmittingPasscode] = useState(false);
   const [isPausedByAdmin, setIsPausedByAdmin] = useState(false);
+  const [isStudentLocked, setIsStudentLocked] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [textSize, setTextSize] = useState<0 | 1 | 2>(1);
+  const [showCalculator, setShowCalculator] = useState(false);
   const [violationCount, setViolationCount] = useState(0);
   const [violationWarning, setViolationWarning] = useState('');
   const [hasAgreedGate, setHasAgreedGate] = useState(false);
   const [gateChecked, setGateChecked] = useState(false);
   const [needsRelock, setNeedsRelock] = useState(false);
-  const [relockCountdown, setRelockCountdown] = useState(15);
   const lockStartedAtRef = useRef<number | null>(null);
   const violationCountRef = useRef(0);
 
@@ -51,6 +54,19 @@ export default function ExamPlayer() {
   answersRef.current = answers;
   const timeLeftRef = useRef(timeLeft);
   timeLeftRef.current = timeLeft;
+
+  // Offline / network-drop local backup
+  useEffect(() => {
+    if (!id || Object.keys(answers).length === 0) return;
+    try {
+      localStorage.setItem(
+        `exam_backup_${id}`,
+        JSON.stringify({ answers, timeLeft: timeLeftRef.current, savedAt: Date.now() })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [id, answers]);
 
   const startExam = (code?: string) => {
     if (!id) return Promise.resolve();
@@ -85,7 +101,9 @@ export default function ExamPlayer() {
         setAnswers(map);
       })
       .catch((err) => {
-        if (err.status === 423 || err.data?.paused) {
+        if (err.data?.studentLocked) {
+          setIsStudentLocked(true);
+        } else if (err.status === 423 || err.data?.paused) {
           setIsPausedByAdmin(true);
         } else if (err.data?.requiresPasscode) {
           setRequiresPasscode(true);
@@ -134,17 +152,27 @@ export default function ExamPlayer() {
             violationCountRef.current = res.violationCount;
             setViolationCount(res.violationCount);
           }
+          if (res?.locked) {
+            setNeedsRelock(false);
+            setIsStudentLocked(true);
+          }
         })
         .catch(() => {});
 
-      if (nextCount > 2) {
-        setViolationWarning('Maximum screen-lock warnings exceeded (3rd breach). Auto-submitting examination...');
-        handleSubmitExam();
+      const isTabOrBlur = type === 'tab_switch' || type === 'window_blur';
+      if (isTabOrBlur || nextCount >= 2) {
+        setNeedsRelock(false);
+        setIsStudentLocked(true);
+        setViolationWarning(
+          isTabOrBlur
+            ? `Exam locked: ${detail}. Reported to invigilator for review.`
+            : 'Exam locked on 2nd screen-lock violation. Waiting for Administrator to resume.'
+        );
         return;
       }
 
       setViolationWarning(
-        `Warning ${nextCount} of 2: ${detail}. Exceeding 2 warnings will auto-submit your exam.`
+        `Warning #1: ${detail}. Next violation or any tab switch will lock your exam.`
       );
     };
 
@@ -162,12 +190,10 @@ export default function ExamPlayer() {
 
     const onFullscreenChange = () => {
       if (!document.fullscreenElement && !isInGrace()) {
-        setRelockCountdown(15);
         setNeedsRelock(true);
         recordViolation('fullscreen_exit', 'Exited fullscreen / screen lock');
       } else if (document.fullscreenElement) {
         setNeedsRelock(false);
-        setRelockCountdown(15);
       }
     };
 
@@ -207,25 +233,26 @@ export default function ExamPlayer() {
     };
   }, [loading, error, isPausedByAdmin, hasAgreedGate, questions.length, id]);
 
-  // 15-second screen-lock breach countdown: auto-submit if student fails to re-enter within 15s
+  // Poll every 4s while locked so student resumes automatically when Admin clicks Resume
   useEffect(() => {
-    if (!needsRelock || !hasAgreedGate || submitting) return;
-    const cd = setInterval(() => {
-      setRelockCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(cd);
-          handleSubmitExam();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(cd);
-  }, [needsRelock, hasAgreedGate, submitting]);
+    if (!isStudentLocked || !id) return;
+    const poll = setInterval(() => {
+      apiFetch(`/student/exams/${id}/status`)
+        .then((res) => {
+          if (res?.attemptStatus === 'in_progress') {
+            setIsStudentLocked(false);
+            setViolationWarning('');
+            startExam();
+          }
+        })
+        .catch(() => {});
+    }, 4000);
+    return () => clearInterval(poll);
+  }, [isStudentLocked, id]);
 
   // Timer & per-question time tracking
   useEffect(() => {
-    if (loading || error || isPausedByAdmin || !hasAgreedGate || !questions.length) return;
+    if (loading || error || isPausedByAdmin || isStudentLocked || !hasAgreedGate || !questions.length) return;
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -288,9 +315,15 @@ export default function ExamPlayer() {
   };
 
   const handleNumericChange = (q: any, val: string) => {
+    let cleaned = val;
+    if (q.questionType === 'integer') {
+      cleaned = val.replace(/(?!^-)[^0-9]/g, '');
+    } else if (q.questionType === 'numeric') {
+      cleaned = val.replace(/(?!^-)[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+    }
     setAnswers((prev) => {
       const cur = prev[q._id];
-      return { ...prev, [q._id]: { ...cur, numericValue: val, visited: true } };
+      return { ...prev, [q._id]: { ...cur, numericValue: cleaned, visited: true } };
     });
   };
 
@@ -416,6 +449,26 @@ export default function ExamPlayer() {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-sm text-slate-500">
         Loading examination environment...
+      </div>
+    );
+  }
+
+  if (isStudentLocked) {
+    return (
+      <div className="min-h-screen bg-[#F3F6FB] flex items-center justify-center p-6">
+        <div className="glass-modal rounded-[28px] max-w-md w-full p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <h2 className="font-display text-xl font-bold text-[#0B1736]">Exam Locked</h2>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Your exam has been locked after <strong>2 screen-lock / tab-switch warnings</strong>. Your answers are safely saved. Please ask your Administrator to click <strong>Resume</strong> in Live Monitor.
+          </p>
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#EEF3FA] text-xs font-semibold text-[#0B1736]">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            Waiting for Administrator to resume...
+          </div>
+        </div>
       </div>
     );
   }
@@ -627,7 +680,38 @@ export default function ExamPlayer() {
             <Clock className="w-4 h-4" />
             {formatTimer(timeLeft)}
           </div>
+        {/* Text Size A- / A / A+ */}
+        <div className="hidden sm:inline-flex items-center rounded-xl bg-white/10 border border-white/15 p-0.5 text-xs font-bold">
+          {(['A-', 'A', 'A+'] as const).map((lbl, idx) => (
+            <button
+              key={lbl}
+              type="button"
+              onClick={() => setTextSize(idx as 0 | 1 | 2)}
+              className={`px-2 py-1 rounded-lg transition cursor-pointer ${
+                textSize === idx ? 'bg-white text-[#0B1736]' : 'text-slate-200 hover:text-white'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        {exam?.calculatorType && exam.calculatorType !== 'none' && (
           <button
+            type="button"
+            onClick={() => setShowCalculator((v) => !v)}
+            className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+              showCalculator
+                ? 'bg-[#E5B94E] text-[#0B1736] border-[#E5B94E]'
+                : 'border-white/20 bg-white/10 hover:bg-white/15 text-white'
+            }`}
+          >
+            <Calculator className="w-3.5 h-3.5" />
+            Calc
+          </button>
+        )}
+
+        <button
             onClick={() => setShowInstructions(true)}
             className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer"
           >
@@ -725,7 +809,9 @@ export default function ExamPlayer() {
               </div>
             )}
 
-            <div className="py-6 text-base sm:text-lg text-slate-900 leading-relaxed">
+            <div className={`py-6 text-slate-900 leading-relaxed ${
+              textSize === 0 ? 'text-sm sm:text-base' : textSize === 2 ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
+            }`}>
               <MathText text={currentQ.questionText} />
             </div>
 
@@ -736,9 +822,10 @@ export default function ExamPlayer() {
                 </label>
                 <input
                   type="text"
+                  inputMode={currentQ.questionType === 'integer' ? 'numeric' : 'decimal'}
                   value={currentAns?.numericValue || ''}
                   onChange={(e) => handleNumericChange(currentQ, e.target.value)}
-                  placeholder="Type your numeric answer..."
+                  placeholder={currentQ.questionType === 'integer' ? 'Enter integer (e.g. 42)' : 'Enter number (e.g. 3.14)'}
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 text-base font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
@@ -878,14 +965,26 @@ export default function ExamPlayer() {
                   onClick={handleMarkAndNext}
                   className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
-                  Mark for review & next
+                  {currentIndex === questions.length - 1 ? 'Mark for review' : 'Mark for review & next'}
                 </button>
-                <button
-                  onClick={handleSaveAndNext}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition cursor-pointer"
-                >
-                  Save & next
-                </button>
+                {currentIndex === questions.length - 1 ? (
+                  <button
+                    onClick={() => {
+                      handleSaveAndNext();
+                      setShowSubmitConfirm(true);
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer"
+                  >
+                    Submit Test
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSaveAndNext}
+                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition cursor-pointer"
+                  >
+                    Save &amp; next
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1011,27 +1110,22 @@ export default function ExamPlayer() {
         </div>
       )}
 
-      {/* Blocking Screen-Lock Re-Entry Overlay */}
+      {/* Blocking Screen-Lock Re-Entry Overlay (Warning Log Only, No Auto-Submit) */}
       {needsRelock && (
         <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-7 text-center shadow-2xl space-y-4">
-            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
               <ShieldAlert className="w-6 h-6" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900">Screen Lock Breached</h3>
+            <h3 className="text-xl font-bold text-slate-900">Fullscreen Exited</h3>
             <p className="text-sm text-slate-600">
-              You exited fullscreen mode (<strong>Warning {Math.min(2, violationCount)} of 2</strong>). Re-lock your screen within{' '}
-              <span className="font-bold text-rose-600">{relockCountdown}s</span> or your exam will be automatically submitted.
+              You exited fullscreen mode (<strong>Warning #{violationCount}</strong>). This event has been logged for administrator review. Re-enter fullscreen to continue your exam.
             </p>
-            <div className="py-2 px-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold font-mono">
-              Auto-submitting in {relockCountdown} seconds
-            </div>
             <button
               onClick={async () => {
                 lockStartedAtRef.current = Date.now();
                 await engageScreenLock();
                 setNeedsRelock(false);
-                setRelockCountdown(15);
               }}
               className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -1040,6 +1134,12 @@ export default function ExamPlayer() {
             </button>
           </div>
         </div>
+      )}
+      {showCalculator && exam?.calculatorType && exam.calculatorType !== 'none' && (
+        <CalculatorModal
+          mode={exam.calculatorType === 'scientific' ? 'scientific' : 'normal'}
+          onClose={() => setShowCalculator(false)}
+        />
       )}
     </div>
   );
