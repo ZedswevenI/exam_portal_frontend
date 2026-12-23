@@ -1,3 +1,4 @@
+import { usePages } from './Pagination';
 import React, { useEffect, useState } from 'react';
 import { X, RefreshCw, Ban, CheckCircle, Send, UserX, Activity, ShieldAlert, History } from 'lucide-react';
 import { apiFetch } from '../lib/api';
@@ -80,6 +81,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
     return Object.entries(counts).map(([k, v]) => `${k} (${v})`);
   };
 
+  const pager = usePages(roster, 'students', [filter, exam._id], 25);
   return (
     <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-xl my-8 max-h-[92vh] overflow-y-auto space-y-5">
@@ -233,7 +235,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
                   </td>
                 </tr>
               ) : (
-                roster.map((st: any) => {
+                pager.rows.map((st: any) => {
                   const vSummary = summarizeViolations(st.violations);
                   return (
                     <tr key={st.studentId}>
@@ -366,6 +368,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
             </tbody>
           </table>
         </div>
+        {pager.controls}
       </div>
     </div>
   );

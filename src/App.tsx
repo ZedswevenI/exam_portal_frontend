@@ -9,7 +9,6 @@ const StudentLogin = lazy(() => import('./pages/auth/StudentLogin'));
 const AdminLogin = lazy(() => import('./pages/auth/AdminLogin'));
 const StudentHome = lazy(() => import('./pages/student/StudentHome'));
 const StudentTests = lazy(() => import('./pages/student/StudentTests'));
-const StudentPractice = lazy(() => import('./pages/student/StudentPractice'));
 const StudentBookmarks = lazy(() => import('./pages/student/StudentBookmarks'));
 const ExamPlayer = lazy(() => import('./pages/student/ExamPlayer'));
 const ExamAnalysis = lazy(() => import('./pages/student/ExamAnalysis'));
@@ -77,7 +76,6 @@ export default function App() {
             >
               <Route index element={<StudentHome />} />
               <Route path="tests" element={<StudentTests />} />
-              <Route path="practice" element={<StudentPractice />} />
               <Route path="bookmarks" element={<StudentBookmarks />} />
               <Route path="analysis/:id" element={<ExamAnalysis />} />
             </Route>

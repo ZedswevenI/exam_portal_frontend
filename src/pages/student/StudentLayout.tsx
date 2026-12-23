@@ -1,6 +1,6 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutGrid, FileText, Bookmark, Target, LogOut, ChevronRight } from 'lucide-react';
+import { LayoutGrid, FileText, Bookmark, LogOut, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { CompeteEduLogo } from '../../components/CompeteEduLogo';
 
@@ -8,6 +8,17 @@ export default function StudentLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', sync);
+    };
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
 
   const handleLogout = () => {
     logout();
@@ -17,14 +28,11 @@ export default function StudentLayout() {
   const navItems = [
     { to: '/student', label: 'Overview', icon: LayoutGrid, end: true },
     { to: '/student/tests', label: 'Mock Exams', icon: FileText, end: false },
-    { to: '/student/practice', label: 'Practice Bank', icon: Target, end: false },
     { to: '/student/bookmarks', label: 'Bookmarked Questions', icon: Bookmark, end: false }
   ];
 
   const currentTitle = location.pathname.startsWith('/student/analysis')
     ? 'Performance Report'
-    : location.pathname.startsWith('/student/practice')
-    ? 'Practice Bank'
     : location.pathname.startsWith('/student/bookmarks')
     ? 'Bookmarked Questions'
     : location.pathname.startsWith('/student/tests')
@@ -160,9 +168,9 @@ export default function StudentLayout() {
                 {user.schoolBranding.schoolCode}
               </span>
             )}
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-[11px] font-semibold text-emerald-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Online
+            <span className={online ? "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-xs font-semibold text-emerald-700" : "text-sm font-semibold text-rose-700"}>
+              {online && <span className="size-1.5 rounded-full bg-emerald-500" />}
+              {online ? 'Online' : 'Offline'}
             </span>
           </div>
         </header>
@@ -186,7 +194,8 @@ export default function StudentLayout() {
           </button>
         </header>
 
-        <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 md:pb-8">
+        {!online && <p role="alert" className="bg-amber-100 p-3 text-center text-sm">Offline. Reconnect to refresh your exam data.</p>}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 md:pb-8">
           <Suspense
             fallback={
               <div className="space-y-4 animate-pulse">
@@ -213,12 +222,12 @@ export default function StudentLayout() {
             end={item.end}
             className={({ isActive }) =>
               `flex flex-col items-center gap-0.5 text-[11px] font-semibold px-3 py-1 rounded-lg ${
-                isActive ? 'text-[#0B1736]' : 'text-slate-500'
+                isActive ? 'text-blue-800 bg-blue-50' : 'text-slate-500'
               }`
             }
           >
             <item.icon className="w-5 h-5" />
-            {item.label}
+            {item.to.endsWith('/bookmarks') ? 'Bookmarks' : item.label}
           </NavLink>
         ))}
       </nav>

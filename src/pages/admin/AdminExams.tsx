@@ -1,10 +1,13 @@
+import { usePages } from '../../components/Pagination';
+import { PublishExamDialog } from '../../components/PublishExamDialog';
+import { classLabel } from '../../components/EnrollmentFields';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Plus, Send, Pause, Play, Award, Trash2, Copy, X, BookPlus, Activity, Search, Upload, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { notify } from '../../components/Toast';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { StatusBadge } from '../../components/StatusBadge';
+import { ExamTable } from './ExamTable';
 import { MathText } from '../../components/MathText';
 import { QuestionCreatorModal, QUESTION_TYPE_OPTIONS } from '../../components/QuestionCreatorModal';
 import { ImportQuestionsModal } from '../../components/ImportQuestionsModal';
@@ -61,9 +64,10 @@ export default function AdminExams() {
   const [showImportQuestions, setShowImportQuestions] = useState(false);
   const [leaderboard, setLeaderboard] = useState<any>(null);
   const [monitorExam, setMonitorExam] = useState<any>(null);
+  const [reviewId, setReviewId] = useState('');
   const [confirmAction, setConfirmAction] = useState<{
     exam: any;
-    type: 'publish' | 'pause' | 'publish-result' | 'delete';
+    type: 'publish' | 'pause' | 'end' | 'publish-result' | 'delete';
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [availableBatches, setAvailableBatches] = useState<any[]>([]);
@@ -72,9 +76,6 @@ export default function AdminExams() {
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [creatingCategory, setCreatingCategory] = useState(false);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
 
   const loadExams = () => {
     Promise.all([apiFetch('/admin/exams'), apiFetch('/admin/batches'), apiFetch('/admin/categories'), apiFetch('/admin/subjects')])
@@ -100,6 +101,7 @@ export default function AdminExams() {
         body: JSON.stringify({ name: trimmed })
       });
       setCategories((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+      setTargetBatches([]);
       setExamCategory(trimmed);
       setNewCategoryName('');
       setShowNewCategory(false);
@@ -153,7 +155,7 @@ export default function AdminExams() {
     setScheduledStart('');
     setScheduledEnd('');
     setAutoPublishAt('');
-    setTargetBatches(availableBatches.length ? [availableBatches[0].batchName] : []);
+    setTargetBatches([]);
     setDescription('');
     setSections([
       { sectionId: 'PHY-A', sectionName: 'Physics · Section A', subject: 'Physics', questionType: 'mcq_single', positiveMarks: 4, negativeMarks: 1, numberOfQuestions: 20 },
@@ -199,8 +201,17 @@ export default function AdminExams() {
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   };
 
+  const isScheduled = (exam: any) => !!exam?.scheduledStart && new Date(exam.scheduledStart) > new Date();
+  const locked = !!editingExam && editingExam.status !== 'draft';
+  const matching = availableBatches.filter(b => b.isActive !== false && b.classLevel === classLabel(classNo) && b.targetExam === examCategory);
+  const selected = matching.filter(b => targetBatches.includes(b.batchName));
+  const studentCount = selected.reduce((sum, b) => sum + (b.students || []).filter((st: any) =>
+    st.classLevel === b.classLevel && (!st.preparingFor?.length || st.preparingFor.includes(b.targetExam))).length, 0);
+
   const handleSaveExam = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (scheduledStart && scheduledEnd && scheduledEnd <= scheduledStart) return notify.error('End time must be after start time.');
+    if (autoPublishAt && autoPublishAt < (scheduledEnd || scheduledStart)) return notify.error('Choose a later result publication time.');
     setSavingExam(true);
     try {
       const payload = {
@@ -252,7 +263,7 @@ export default function AdminExams() {
     try {
       const res = await apiFetch(`/admin/exams/${id}/${action}`, {
         method: 'POST',
-        body: JSON.stringify({ goLiveNow: true })
+        body: '{}'
       });
       if (res.message) notify.success(res.message);
       loadExams();
@@ -322,6 +333,7 @@ export default function AdminExams() {
     setTargetBatches((prev) => (prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b]));
   };
 
+  const results = usePages(leaderboard?.attempts || [], 'attempts', [leaderboard?.exam?._id]);
   const typeLabel = (val: string) => QUESTION_TYPE_OPTIONS.find((t) => t.value === val)?.label || val;
 
   return (
@@ -341,184 +353,113 @@ export default function AdminExams() {
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { key: '', label: 'All' },
-            { key: 'live', label: 'Live' },
-            { key: 'published', label: 'Scheduled' },
-            { key: 'paused', label: 'Paused' },
-            { key: 'draft', label: 'Draft' },
-            { key: 'result_published', label: 'Result Published' }
-          ].map((st) => (
+      <ExamTable exams={exams} categories={categories} loading={loading}
+        primary={ex => {
+          const monitor = ['live', 'paused'].includes(ex.status);
+          const setup = ['draft', 'published'].includes(ex.status);
+          return (
             <button
-              key={st.key || 'all'}
-              onClick={() => setStatusFilter(st.key)}
-              className={`h-8 px-3.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                statusFilter === st.key
-                  ? 'bg-[#0B1736] text-white shadow-xs'
-                  : 'bg-[#F5F7FB] text-slate-600 hover:bg-[#EEF3FA] hover:text-[#0B1736]'
+              className="h-8 px-3 rounded-lg bg-[#EEF3FA] hover:bg-blue-100 text-blue-900 font-semibold cursor-pointer"
+              onClick={() => monitor ? setMonitorExam(ex) : setup ? openManageQuestions(ex) : openLeaderboard(ex)}
+            >
+              {monitor ? 'Monitor' : setup ? 'Questions' : 'Results'}
+            </button>
+          );
+        }}
+        actions={ex => (
+          <>
+            <button
+              onClick={() => openManageQuestions(ex)}
+              className="px-3.5 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <BookPlus className="w-3.5 h-3.5 text-[#C89B3C]" />
+              Questions ({ex.linkedQuestionCount || 0})
+            </button>
+
+            {ex.status === 'draft' && (
+              <button
+                onClick={() => setReviewId(ex._id)}
+                className="px-4 py-2 rounded-full bg-gradient-to-r from-[#0B1736] to-[#1E3A8A] hover:brightness-110 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5 text-[#E5B94E]" /> {isScheduled(ex) ? 'Review schedule' : 'Review & publish'}
+              </button>
+            )}
+
+            {(ex.status === 'live' || ex.status === 'published') && (
+              <button
+                onClick={() => setConfirmAction({ exam: ex, type: 'pause' })}
+                className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Pause className="w-3.5 h-3.5" /> Pause
+              </button>
+            )}
+
+            {ex.status === 'paused' && (
+              <button
+                onClick={() => handleAction(ex._id, 'resume')}
+                className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5" /> Resume
+              </button>
+            )}
+
+            {['live', 'paused'].includes(ex.status) && (
+              <button className="btn-sm bg-rose-50 text-rose-700" onClick={() => setConfirmAction({ exam: ex, type: 'end' })}>End exam</button>
+            )}
+            {['live', 'paused', 'ended'].includes(ex.status) && (
+              <button
+                onClick={() => setConfirmAction({ exam: ex, type: 'publish-result' })}
+                className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Award className="w-3.5 h-3.5" /> Publish Results
+              </button>
+            )}
+
+            <button
+              onClick={() => openLeaderboard(ex)}
+              className="px-3.5 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] transition cursor-pointer"
+            >
+              Results
+            </button>
+
+            <button
+              onClick={() => setMonitorExam(ex)}
+              className={`px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                ex.status === 'live' || ex.status === 'paused'
+                  ? 'bg-[#0B1736] hover:bg-[#152A62] text-white'
+                  : 'bg-[#F5F7FB] hover:bg-[#EBF0F8] text-[#0B1736]'
               }`}
             >
-              {st.label}
+              <Activity className={`w-3.5 h-3.5 ${ex.status === 'live' || ex.status === 'paused' ? 'text-emerald-400' : 'text-[#C89B3C]'}`} />
+              {ex.status === 'live' || ex.status === 'paused' ? 'Live Monitor' : 'Logs'}
             </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white text-xs font-semibold text-[#0B1736] focus:outline-none"
-          >
-            <option value="">All Categories</option>
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search exam or code..."
-              className="h-9 pl-9 pr-4 rounded-full border border-slate-200/80 bg-white text-xs text-[#0B1736] placeholder:text-slate-400 w-48 focus:outline-none transition"
-            />
-          </div>
-        </div>
-      </div>
 
-      {loading ? (
-        <div className="py-16 text-center text-sm text-slate-500">Loading exams...</div>
-      ) : (
-        <div className="space-y-4">
-          {exams
-            .filter((ex) => !statusFilter || ex.status === statusFilter)
-            .filter((ex) => !categoryFilter || ex.examCategory === categoryFilter)
-            .filter(
-              (ex) =>
-                !search ||
-                ex.examName?.toLowerCase().includes(search.toLowerCase()) ||
-                ex.examCode?.toLowerCase().includes(search.toLowerCase())
-            )
-            .map((ex) => (
-            <div
-              key={ex._id}
-              className="glass-panel rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-white/95 transition"
+            <button
+              onClick={() => openEditModal(ex)}
+              className="inline-flex items-center gap-1.5 p-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-slate-500 hover:text-[#0B1736] transition cursor-pointer"
+              title="Edit exam"
             >
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono-num text-[11px] font-bold px-3 py-1 rounded-full bg-[#EEF3FA] text-[#0B1736]">
-                    {ex.examCategory} · {ex.examCode}
-                  </span>
-                  <StatusBadge status={ex.status} />
-                  {ex.calculatorType && ex.calculatorType !== 'none' && (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
-                      Calc: {ex.calculatorType}
-                    </span>
-                  )}
-                  <span className="text-xs text-slate-400">Batches: {(ex.targetBatches || []).join(', ')}</span>
-                </div>
-                <h3 className="font-serif-display text-xl font-semibold text-[#0B1736]">{ex.examName}</h3>
-                <p className="text-xs text-slate-500 font-mono-num">
-                  {ex.linkedQuestionCount || ex.totalQuestions} Qs · {ex.totalMarks} Marks · {ex.durationMinutes} min ·{' '}
-                  {ex.attemptCount || 0} attempts
-                </p>
-              </div>
+              <Pencil className="w-3.5 h-3.5" /> Edit
+            </button>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => openManageQuestions(ex)}
-                  className="px-3.5 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] inline-flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <BookPlus className="w-3.5 h-3.5 text-[#C89B3C]" />
-                  Questions ({ex.linkedQuestionCount || 0})
-                </button>
+            <button
+              onClick={() => handleDuplicate(ex._id)}
+              className="inline-flex items-center gap-1.5 p-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-slate-500 hover:text-[#0B1736] transition cursor-pointer"
+              title="Duplicate exam"
+            >
+              <Copy className="w-3.5 h-3.5" /> Duplicate
+            </button>
 
-                {ex.status === 'draft' && (
-                  <button
-                    onClick={() => setConfirmAction({ exam: ex, type: 'publish' })}
-                    className="px-4 py-2 rounded-full bg-gradient-to-r from-[#0B1736] to-[#1E3A8A] hover:brightness-110 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5 text-[#E5B94E]" /> Publish Live
-                  </button>
-                )}
-
-                {(ex.status === 'live' || ex.status === 'published') && (
-                  <button
-                    onClick={() => setConfirmAction({ exam: ex, type: 'pause' })}
-                    className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Pause className="w-3.5 h-3.5" /> Pause
-                  </button>
-                )}
-
-                {ex.status === 'paused' && (
-                  <button
-                    onClick={() => handleAction(ex._id, 'resume')}
-                    className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Play className="w-3.5 h-3.5" /> Resume
-                  </button>
-                )}
-
-                {['live', 'paused', 'ended'].includes(ex.status) && (
-                  <button
-                    onClick={() => setConfirmAction({ exam: ex, type: 'publish-result' })}
-                    className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Award className="w-3.5 h-3.5" /> Publish Results
-                  </button>
-                )}
-
-                <button
-                  onClick={() => openLeaderboard(ex)}
-                  className="px-3.5 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] transition cursor-pointer"
-                >
-                  Results
-                </button>
-
-                <button
-                  onClick={() => setMonitorExam(ex)}
-                  className={`px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                    ex.status === 'live' || ex.status === 'paused'
-                      ? 'bg-[#0B1736] hover:bg-[#152A62] text-white'
-                      : 'bg-[#F5F7FB] hover:bg-[#EBF0F8] text-[#0B1736]'
-                  }`}
-                >
-                  <Activity className={`w-3.5 h-3.5 ${ex.status === 'live' || ex.status === 'paused' ? 'text-emerald-400' : 'text-[#C89B3C]'}`} />
-                  {ex.status === 'live' || ex.status === 'paused' ? 'Live Monitor' : 'Logs'}
-                </button>
-
-                <button
-                  onClick={() => openEditModal(ex)}
-                  className="p-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-slate-500 hover:text-[#0B1736] transition cursor-pointer"
-                  title="Edit exam"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  onClick={() => handleDuplicate(ex._id)}
-                  className="p-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-slate-500 hover:text-[#0B1736] transition cursor-pointer"
-                  title="Duplicate exam"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  onClick={() => setConfirmAction({ exam: ex, type: 'delete' })}
-                  className="p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                  title="Delete exam"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+            <button
+              onClick={() => setConfirmAction({ exam: ex, type: 'delete' })}
+              className="inline-flex items-center gap-1.5 p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+              title="Delete exam"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Delete
+            </button>
+          </>
+        )}
+      />
 
       {/* Create Exam Modal (All Academy Frontend Options) */}
       {showCreate && (
@@ -566,11 +507,20 @@ export default function AdminExams() {
 
               <div className="grid grid-cols-2 sm:grid-cols-2 gap-3">
                 <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">1. Class</label>
+                  <select disabled={locked} aria-label="Class" value={classNo} onChange={(e) => { setClassNo(Number(e.target.value)); setTargetBatches([]); }} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                    {[5, 6, 7, 8, 9, 10, 11, 12].map((c) => (
+                      <option key={c} value={c}>Class {c}</option>
+                    ))}
+                    <option value={13}>12th Pass</option>
+                  </select>
+                </div>
+                <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-700">Category</label>
+                    <label className="block text-xs font-semibold text-slate-700">2. Target exam</label>
                     <button
                       type="button"
-                      onClick={() => setShowNewCategory((prev) => !prev)}
+                      disabled={locked} onClick={() => setShowNewCategory((prev) => !prev)}
                       className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
                     >
                       {showNewCategory ? 'Cancel' : '+ New'}
@@ -603,11 +553,12 @@ export default function AdminExams() {
                     </div>
                   ) : (
                     <select
-                      value={examCategory}
+                      aria-label="Target exam" disabled={locked} value={examCategory}
                       onChange={(e) => {
                         if (e.target.value === '__create__') {
                           setShowNewCategory(true);
                         } else {
+                          setTargetBatches([]);
                           setExamCategory(e.target.value);
                         }
                       }}
@@ -620,15 +571,6 @@ export default function AdminExams() {
                       <option value="__create__">+ Create New Category...</option>
                     </select>
                   )}
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Class</label>
-                  <select value={classNo} onChange={(e) => setClassNo(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                    {[6, 7, 8, 9, 10, 11, 12].map((c) => (
-                      <option key={c} value={c}>Class {c}</option>
-                    ))}
-                    <option value={13}>12th Pass</option>
-                  </select>
                 </div>
               </div>
 
@@ -727,28 +669,29 @@ export default function AdminExams() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Target Batches (who will write this exam)
+                  3. Assign batches
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  {availableBatches.length === 0 ? (
-                    <span className="text-xs text-slate-400">No batches found in database. Create a batch first.</span>
-                  ) : (
-                    availableBatches.map((b) => (
-                      <button
-                        key={b._id || b.batchName}
-                        type="button"
-                        onClick={() => toggleBatch(b.batchName)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
-                          targetBatches.includes(b.batchName)
-                            ? 'bg-blue-50 border-blue-600 text-blue-700'
-                            : 'border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {b.batchName}
-                      </button>
-                    ))
-                  )}
-                </div>
+                <section className="rounded-xl border border-slate-200 p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong>{classLabel(classNo)} ? {examCategory}</strong>
+                    {!locked && matching.length > 0 && <button type="button" className="text-blue-800 font-semibold"
+                      onClick={() => setTargetBatches(selected.length === matching.length ? [] : matching.map(b => b.batchName))}>
+                      {selected.length === matching.length ? 'Clear selection' : 'Select all matching batches'}
+                    </button>}
+                  </div>
+                  {!matching.length && <p className="text-slate-600">No matching batches. Create one under Batches or choose another class or target exam.</p>}
+                  <div className="grid sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto">
+                    {matching.map(b => <label key={b._id} className="flex items-center gap-2 border border-slate-200 rounded-lg p-3 has-checked:bg-blue-50 has-checked:border-blue-400">
+                      <input disabled={locked} type="checkbox" checked={targetBatches.includes(b.batchName)} onChange={() => toggleBatch(b.batchName)} />
+                      <span className="font-semibold break-words">{b.batchName}</span>
+                      <span className="ml-auto whitespace-nowrap text-slate-600">{b.studentCount} students</span>
+                    </label>)}
+                  </div>
+                  {locked ? <p>Assignments are locked after publication. Duplicate this exam to choose another group.</p>
+                    : selected.length ? <p className="text-blue-900 font-semibold">{selected.length} selected ? {studentCount} eligible students. Review names before publishing.</p>
+                    : <p className="text-amber-800">No students assigned. You can save a draft, but cannot publish without an eligible batch.</p>}
+                  {!locked && selected.length !== targetBatches.length && <button type="button" className="text-rose-700" onClick={() => setTargetBatches(selected.map(b => b.batchName))}>Remove outdated batch selections</button>}
+                </section>
               </div>
 
               <div>
@@ -1016,7 +959,8 @@ export default function AdminExams() {
             {leaderboard.attempts?.length === 0 ? (
               <p className="text-sm text-slate-500 py-8 text-center">No student submissions yet.</p>
             ) : (
-              <table className="w-full text-sm text-left">
+              <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] text-sm text-left">
                 <thead>
                   <tr className="border-b border-slate-200/70 text-[11px] text-slate-400 uppercase tracking-wider">
                     <th className="pb-2.5">Rank</th>
@@ -1028,9 +972,9 @@ export default function AdminExams() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {leaderboard.attempts.map((a: any, i: number) => (
+                  {results.rows.map((a: any, i: number) => (
                     <tr key={a._id} className="hover:bg-[#EEF3FA]/45 transition">
-                      <td className="py-3 font-mono-num font-bold text-[#0B1736]">#{a.rank || i + 1}</td>
+                      <td className="py-3 font-mono-num font-bold text-[#0B1736]">#{a.rank || results.offset + i + 1}</td>
                       <td className="py-3 font-semibold text-[#0B1736]">{a.studentId?.name || 'Student'}</td>
                       <td className="py-3 text-xs text-slate-500">{a.studentId?.batchName}</td>
                       <td className="py-3 text-right font-mono-num font-bold text-[#0B1736]">
@@ -1051,6 +995,8 @@ export default function AdminExams() {
                   ))}
                 </tbody>
               </table>
+              {results.controls}
+              </div>
             )}
           </div>
         </div>
@@ -1059,9 +1005,11 @@ export default function AdminExams() {
         <LiveMonitorModal exam={monitorExam} onClose={() => setMonitorExam(null)} />
       )}
 
+      {reviewId && <PublishExamDialog examId={reviewId} onClose={() => setReviewId('')} onPublished={loadExams} />}
       <ConfirmDialog
         open={!!confirmAction}
         title={
+          confirmAction?.type === 'end' ? 'End exam?' :
           confirmAction?.type === 'delete'
             ? `Delete "${confirmAction.exam.examName}"?`
             : confirmAction?.type === 'publish-result'
@@ -1071,6 +1019,7 @@ export default function AdminExams() {
             : `Publish "${confirmAction?.exam.examName}" Live?`
         }
         description={
+          confirmAction?.type === 'end' ? 'All attempts will be submitted. Results remain hidden until publication.' :
           confirmAction?.type === 'delete'
             ? 'This will permanently delete the exam and all student attempts. This action cannot be undone.'
             : confirmAction?.type === 'publish-result'
@@ -1080,6 +1029,7 @@ export default function AdminExams() {
             : 'Students in the assigned batches will immediately be able to start this exam.'
         }
         confirmLabel={
+          confirmAction?.type === 'end' ? 'End exam' :
           confirmAction?.type === 'delete'
             ? 'Delete Exam'
             : confirmAction?.type === 'publish-result'

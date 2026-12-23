@@ -8,9 +8,9 @@ interface Props {
 }
 
 const SAMPLE_STUDENTS_CSV = [
-  'rollNo,name,email,mobile,class-sec,password',
-  '3207,Adithi A,adithi@school.in,9876500001,VIII - D,Student@123',
-  '3208,Vikram Aditya,vikram@school.in,9876500002,X - A,Student@123'
+  'rollNo,name,email,mobile,classLevel,targetExam,batchName,password',
+  '3207,Adithi A,adithi@school.in,9876500001,Class 11,JEE Main,XI JEE,Student@123',
+  '3208,Vikram Aditya,vikram@school.in,9876500002,Class 12,JEE Main,XII JEE-A,Student@123'
 ].join('\n');
 
 function parseCSV(text: string): any[] {
@@ -115,7 +115,7 @@ export function ImportStudentsModal({ onClose, onImported }: Props) {
           <div className="text-sm font-semibold text-slate-800">
             {fileName || 'Click to upload .csv or .json file'}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5">Columns: rollNo, name, class-sec, password (email &amp; mobile optional; batch auto-created from class-sec)</div>
+          <div className="text-xs text-slate-500 mt-0.5">Use classLevel, targetExam and an existing batchName. Leave batchName blank to assign later. Legacy class-sec files are supported.</div>
           <input type="file" accept=".csv,.json" onChange={handleFile} className="hidden" />
         </label>
 

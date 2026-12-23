@@ -1,3 +1,4 @@
+import { usePages } from '../../components/Pagination';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bookmark, BookOpen, CheckCircle2, Lightbulb, Search, Trash2, X } from 'lucide-react';
@@ -59,6 +60,8 @@ export default function StudentBookmarks() {
   const toggleSolution = (id: string) => {
     setOpenSolutions((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const pager = usePages(filtered, 'bookmarks', [selectedSubject, searchQuery], 6);
 
   return (
     <div className="space-y-6">
@@ -166,8 +169,9 @@ export default function StudentBookmarks() {
           </p>
         </div>
       ) : (
+        <>
         <div className="space-y-4">
-          {filtered.map((item) => {
+          {pager.rows.map((item) => {
             const q = item.question;
             const solOpen = !!openSolutions[q._id];
             return (
@@ -259,6 +263,8 @@ export default function StudentBookmarks() {
             );
           })}
         </div>
+          {pager.controls}
+          </>
       )}
     </div>
   );

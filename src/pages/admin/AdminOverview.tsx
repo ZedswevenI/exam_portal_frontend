@@ -1,3 +1,5 @@
+import { PublishExamDialog } from '../../components/PublishExamDialog';
+import { usePages } from '../../components/Pagination';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -42,6 +44,7 @@ export default function AdminOverview() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [reviewId, setReviewId] = useState('');
   const [pendingConfirm, setPendingConfirm] = useState<{
     examId: string;
     examName: string;
@@ -65,7 +68,7 @@ export default function AdminOverview() {
     try {
       await apiFetch(`/admin/exams/${examId}/${action}`, {
         method: 'POST',
-        body: JSON.stringify({ goLiveNow: true })
+        body: '{}'
       });
       loadOverview();
     } catch (err: any) {
@@ -80,7 +83,7 @@ export default function AdminOverview() {
       ['Batch', 'Students', 'Last Test', 'Average %', 'Participation %'],
       ...(data?.batchPerformance || []).map((b: any) => [b.batch, b.students, b.lastTest, b.average, b.participation])
     ];
-    const csv = rows.map((r) => r.join(',')).join('\n');
+    const csv = rows.map(r => r.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -90,6 +93,7 @@ export default function AdminOverview() {
     URL.revokeObjectURL(url);
   };
 
+  const performance = usePages(data?.batchPerformance || [], 'batches', []);
   if (loading) {
     return <div className="py-16 text-center text-sm text-slate-500">Loading overview...</div>;
   }
@@ -208,8 +212,8 @@ export default function AdminOverview() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 glass-panel rounded-2xl p-6">
+      <div className="grid grid-cols-1">
+        <div className="glass-panel rounded-2xl p-6">
           <div className="flex items-center justify-between mb-5">
             <h2 className="font-display text-base font-bold text-[#0B1736]">Upcoming &amp; Live Tests</h2>
             <Link
@@ -250,10 +254,10 @@ export default function AdminOverview() {
                         {ex.status === 'draft' && (
                           <button
                             disabled={busyId === ex._id}
-                            onClick={() => setPendingConfirm({ examId: ex._id, examName: ex.examName, action: 'publish' })}
+                            onClick={() => setReviewId(ex._id)}
                             className="px-3 py-1.5 rounded-full bg-[#EEF3FA] hover:bg-[#0B1736] text-[#0B1736] hover:text-white text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
                           >
-                            <Send className="w-3 h-3" /> Publish
+                            <Send className="w-3 h-3" /> Review &amp; publish
                           </button>
                         )}
                         {(ex.status === 'live' || ex.status === 'published') && (
@@ -298,41 +302,6 @@ export default function AdminOverview() {
             </table>
           </div>
         </div>
-
-        <div className="lg:col-span-4 glass-panel rounded-2xl p-6 space-y-4">
-          <h2 className="font-display text-base font-bold text-[#0B1736]">Needs Attention</h2>
-          <div className="space-y-3 text-xs">
-            <div className="p-3.5 rounded-2xl bg-[#EEF3FA]/70">
-              <div className="font-semibold text-[#0B1736] flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-                {stats.pendingApprovals || 0} pending sign-ups
-              </div>
-              <p className="text-slate-500 mt-1 pl-4">Students waiting for roster approval.</p>
-              <Link to="/admin/students" className="font-semibold text-[#1E3A8A] pl-4 mt-1.5 inline-block hover:underline">
-                Review students
-              </Link>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-[#EEF3FA]/70">
-              <div className="font-semibold text-[#0B1736] flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#1E3A8A] shrink-0" />
-                {exams.filter((e: any) => e.status === 'draft').length} draft exam(s)
-              </div>
-              <p className="text-slate-500 mt-1 pl-4">Attach questions and publish to batches.</p>
-              <Link to="/admin/exams" className="font-semibold text-[#1E3A8A] pl-4 mt-1.5 inline-block hover:underline">
-                Open schedule
-              </Link>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-[#EEF3FA]/70">
-              <div className="font-semibold text-[#0B1736] flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#C89B3C] shrink-0" />
-                {exams.filter((e: any) => e.status === 'paused').length} paused test(s)
-              </div>
-              <p className="text-slate-500 mt-1 pl-4">Resume anytime to unlock student sessions.</p>
-            </div>
-          </div>
-        </div>
       </div>
 
       <div className="glass-panel rounded-2xl p-6">
@@ -355,7 +324,8 @@ export default function AdminOverview() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100/80 text-xs sm:text-sm">
-              {batchPerf.map((b: any, i: number) => {
+              {performance.rows.map((b: any, index: number) => {
+                const i = performance.offset + index;
                 const isLow = b.participation < 70 && b.students > 0;
                 const pctLabel = b.percentile !== null && b.percentile !== undefined ? `${b.percentile}%` : '—';
                 const trend: number[] = Array.isArray(b.trend) ? b.trend : [];
@@ -389,7 +359,9 @@ export default function AdminOverview() {
             </tbody>
           </table>
         </div>
+        {performance.controls}
       </div>
+      {reviewId && <PublishExamDialog examId={reviewId} onClose={() => setReviewId('')} onPublished={loadOverview} />}
       <ConfirmDialog
         open={!!pendingConfirm}
         title={
@@ -397,21 +369,21 @@ export default function AdminOverview() {
             ? `Publish Results for "${pendingConfirm.examName}"?`
             : pendingConfirm?.action === 'pause'
             ? `Pause "${pendingConfirm.examName}"?`
-            : `Publish "${pendingConfirm?.examName}" Live?`
+            : `Publish "${pendingConfirm?.examName}"?`
         }
         description={
           pendingConfirm?.action === 'publish-result'
             ? 'All active attempts will be evaluated and students will immediately see their scorecards and solutions.'
             : pendingConfirm?.action === 'pause'
             ? 'Active student sessions will be temporarily locked until you resume the exam.'
-            : 'Students in the assigned batches will immediately be able to start this exam.'
+            : 'The exam will open at its scheduled time, or immediately if no future start is set.'
         }
         confirmLabel={
           pendingConfirm?.action === 'publish-result'
             ? 'Publish Results'
             : pendingConfirm?.action === 'pause'
             ? 'Pause Exam'
-            : 'Publish Live'
+            : 'Publish'
         }
         variant={pendingConfirm?.action === 'pause' ? 'warning' : 'primary'}
         busy={!!busyId}

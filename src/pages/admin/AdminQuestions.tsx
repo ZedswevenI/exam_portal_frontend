@@ -1,3 +1,7 @@
+import { Pagination } from '../../components/Pagination';
+import { RecordsTable } from '../../components/RecordsTable';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { notify } from '../../components/Toast';
 import React, { useEffect, useState } from 'react';
 import { Plus, Search, Trash2, Upload } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
@@ -24,32 +28,55 @@ export default function AdminQuestions() {
       .catch(() => {});
   };
 
-  const loadQuestions = () => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (subject) params.set('subject', subject);
-    if (search) params.set('search', search);
-    apiFetch(`/admin/questions?${params.toString()}`)
-      .then((res) => setQuestions(res.questions || []))
-      .catch(console.error)
-      .finally(() => setLoading(false));
-    loadSubjects();
-  };
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
+  const [total, setTotal] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [target, setTarget] = useState<any>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  const loadQuestions = () => setRevision(n => n + 1);
 
+  useEffect(loadSubjects, []);
   useEffect(() => {
-    loadQuestions();
-  }, [subject]);
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      subject, search: search.trim(), bankOnly: 'true', difficulty: difficultyFilter,
+      questionType: typeFilter, page: String(page), size: String(size)
+    });
+    setLoading(true);
+    setError('');
+    const timeout = window.setTimeout(() => {
+      apiFetch('/admin/questions?' + params, { signal: controller.signal })
+        .then(res => {
+          if (controller.signal.aborted) return;
+          setQuestions(res.questions);
+          setTotal(res.total);
+          setPage(res.page);
+        })
+        .catch(err => {
+          if (!controller.signal.aborted) setError(err.message || 'Could not load questions');
+        })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    }, search ? 250 : 0);
+    return () => { controller.abort(); window.clearTimeout(timeout); };
+  }, [subject, search, difficultyFilter, typeFilter, page, size, revision]);
 
-  const handleDelete = async (id: string) => {
-    await apiFetch(`/admin/questions/${id}`, { method: 'DELETE' });
-    loadQuestions();
+  const handleDelete = async () => {
+    if (!target || deleting) return;
+    setDeleting(true);
+    try {
+      await apiFetch('/admin/questions/' + target._id, { method: 'DELETE' });
+      setTarget(null);
+      loadQuestions();
+    } catch (err: any) {
+      notify.error(err.message);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const typeLabel = (val: string) => QUESTION_TYPE_OPTIONS.find((t) => t.value === val)?.label || val;
-
-  const filteredQuestions = questions
-    .filter((q) => !difficultyFilter || q.difficulty === difficultyFilter)
-    .filter((q) => !typeFilter || q.questionType === typeFilter);
 
   return (
     <div className="space-y-6">
@@ -59,7 +86,7 @@ export default function AdminQuestions() {
             Question Bank
           </h1>
           <p className="text-[13px] text-slate-500 mt-0.5">
-            {questions.length} curated items · LaTeX &amp; multi-format supported
+            {total} bank questions · LaTeX &amp; multi-format supported
           </p>
         </div>
 
@@ -81,7 +108,7 @@ export default function AdminQuestions() {
           {['', ...subjects].map((s) => (
             <button
               key={s || 'all'}
-              onClick={() => setSubject(s)}
+              onClick={() => { setPage(1); setSubject(s); }}
               className={`h-8 px-3.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                 subject === s
                   ? 'bg-[#0B1736] text-white shadow-xs'
@@ -95,8 +122,8 @@ export default function AdminQuestions() {
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
+            aria-label="Question type" value={typeFilter}
+            onChange={(e) => { setPage(1); setTypeFilter(e.target.value); }}
             className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white text-xs font-semibold text-[#0B1736] focus:outline-none"
           >
             <option value="">All Types</option>
@@ -105,8 +132,8 @@ export default function AdminQuestions() {
             ))}
           </select>
           <select
-            value={difficultyFilter}
-            onChange={(e) => setDifficultyFilter(e.target.value)}
+            aria-label="Difficulty" value={difficultyFilter}
+            onChange={(e) => { setPage(1); setDifficultyFilter(e.target.value); }}
             className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white text-xs font-semibold text-[#0B1736] focus:outline-none"
           >
             <option value="">All Difficulty</option>
@@ -117,11 +144,11 @@ export default function AdminQuestions() {
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
-              type="text"
+              type="search" aria-label="Search questions"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setPage(1); setSearch(e.target.value); }}
               onKeyDown={(e) => e.key === 'Enter' && loadQuestions()}
-              placeholder="Search topic or text..."
+              placeholder="Search code, topic or text..."
               className="h-9 pl-9 pr-4 rounded-full border border-slate-200/80 bg-white text-xs text-[#0B1736] placeholder:text-slate-400 w-48 focus:outline-none transition"
             />
           </div>
@@ -135,55 +162,38 @@ export default function AdminQuestions() {
       </div>
 
       {loading ? (
-        <div className="py-16 text-center text-sm text-slate-500">Loading question bank...</div>
-      ) : filteredQuestions.length === 0 ? (
-        <div className="glass-panel rounded-2xl py-16 text-center text-xs text-slate-400">
-          No questions match the current filter.
-        </div>
+        <p role="status" className="text-center py-12 text-slate-500">Loading questions...</p>
+      ) : error ? (
+        <div role="alert" className="text-center py-12 text-rose-700">{error} <button className="btn-secondary" onClick={loadQuestions}>Retry</button></div>
       ) : (
-        <div className="space-y-4">
-          {filteredQuestions.map((q) => (
-            <div key={q._id} className="glass-panel rounded-2xl p-6 space-y-3 hover:bg-white/95 transition">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-white bg-[#0B1736] px-3 py-1 rounded-full">
-                    {q.subject}
-                  </span>
-                  <span className="font-semibold text-[#0B1736] bg-[#EEF3FA] px-3 py-1 rounded-full">
-                    {typeLabel(q.questionType)}
-                  </span>
-                  {q.topic && <span className="text-slate-600 font-medium">{q.topic}</span>}
-                  <span className="font-mono-num text-slate-400">{q.questionCode}</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="font-mono-num text-[11px] font-semibold text-slate-500 bg-[#F5F7FB] px-2.5 py-1 rounded-full">
-                    +{q.positiveMarks} / -{q.negativeMarks}
-                  </span>
-                  <span className="px-2.5 py-1 rounded-full bg-amber-50 text-[#9A7222] font-semibold uppercase text-[10px]">
-                    {q.difficulty}
-                  </span>
-                  <button
-                    onClick={() => handleDelete(q._id)}
-                    className="p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                    title="Delete question"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-sm text-[#0B1736] leading-relaxed">
-                <MathText text={q.questionText} />
-              </div>
-
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full">
-                Key: <span className="font-mono-num">{q.correctAnswer}</span>
-              </div>
-            </div>
+        <RecordsTable label="Question bank" columns={['Question','Subject','Type','Marks','Actions']}
+          footer={<Pagination total={total} label="questions" current={page} size={size} go={setPage}
+            resize={n => { setPage(1); setSize(n); }} />}>
+          {!questions.length && <tr><td colSpan={5}><p className="text-center py-8">No questions match your filters.</p></td></tr>}
+          {questions.map(q => (
+            <tr key={q._id}>
+              <td className="max-w-sm break-words">
+                <div className="text-[11px] mb-1 font-mono">{q.questionCode}</div>
+                <div className="text-sm text-[#0B1736] overflow-x-auto"><MathText text={q.questionText} /></div>
+                <details className="mt-2">
+                  <summary className="cursor-pointer font-semibold text-blue-900">Answer and solution</summary>
+                  {q.options?.map((o: any) => <MathText key={o.key} text={o.key + '. ' + o.text} />)}
+                  <p className="font-semibold text-emerald-700 my-1">Key: {q.correctAnswer || 'Manual grading'}</p>
+                  {q.solutionText && <MathText text={q.solutionText} />}
+                </details>
+              </td>
+              <td><strong>{q.subject}</strong><div className="mt-1">{q.topic || q.chapter}</div></td>
+              <td>{typeLabel(q.questionType)}<div className="mt-1 capitalize">{q.difficulty}</div></td>
+              <td className="whitespace-nowrap">+{q.positiveMarks} / -{q.negativeMarks}</td>
+              <td><button className="btn-icon hover:text-rose-600" title="Delete question" onClick={() => setTarget(q)}><Trash2 size={16}/></button></td>
+            </tr>
           ))}
-        </div>
+        </RecordsTable>
       )}
+
+      <ConfirmDialog open={!!target} title="Delete question?" variant="danger" busy={deleting}
+        description={'Remove ' + target?.questionCode + ' from the question bank? Existing exam copies will remain.'}
+        confirmLabel="Delete question" onCancel={() => setTarget(null)} onConfirm={handleDelete} />
 
       {showAdd && (
         <QuestionCreatorModal

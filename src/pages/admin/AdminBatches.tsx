@@ -1,3 +1,6 @@
+import { levels, tracks } from '../../components/EnrollmentFields';
+import { usePages } from '../../components/Pagination';
+import { RecordsTable } from '../../components/RecordsTable';
 import React, { useEffect, useState } from 'react';
 import { Plus, Users, Trash2, X, Check, Search, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
@@ -9,6 +12,8 @@ export default function AdminBatches() {
   const [allStudents, setAllStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [examFilter, setExamFilter] = useState('');
+  const [categories, setCategories] = useState<string[]>(tracks);
   const [classFilter, setClassFilter] = useState('');
 
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -39,6 +44,7 @@ export default function AdminBatches() {
 
   useEffect(() => {
     loadData();
+    apiFetch('/admin/categories').then(res => setCategories(res.categories)).catch(err => notify.error(err.message));
   }, []);
 
   const openCreateModal = () => {
@@ -91,20 +97,38 @@ export default function AdminBatches() {
   };
 
   const handleDeleteBatch = async (id: string) => {
-    await apiFetch(`/admin/batches/${id}`, { method: 'DELETE' });
-    notify.success('Batch deleted');
+    try {
+      await apiFetch(`/admin/batches/${id}`, { method: 'DELETE' });
+      notify.success('Batch deleted. Student accounts and exam history were kept.');
+    } catch (err: any) { notify.error(err.message); }
     loadData();
   };
 
+  const [studentSearch, setStudentSearch] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const compatible = allStudents.filter(st => mappingBatch && st.classLevel === mappingBatch.classLevel &&
+    (!st.preparingFor?.length || st.preparingFor.includes(mappingBatch.targetExam)));
+  const transfers = compatible.filter(st => selectedStudentIds.includes(st._id) &&
+    st.batchName && st.batchName !== 'Unassigned' && st.batchName !== mappingBatch.batchName);
+  const removed = allStudents.filter(st => mappingBatch && st.batchName === mappingBatch.batchName && !selectedStudentIds.includes(st._id));
+  const needsReview = transfers.length + removed.length > 0;
+  const matches = compatible.filter(st =>
+    [st.name, st.email, st.rollNo, st.batchName].some(value => value?.toLowerCase().includes(studentSearch.trim().toLowerCase()))
+  );
+  const members = usePages(matches, 'students', [studentSearch, mappingBatch?._id]);
+
   const openMapStudents = (batch: any) => {
+    setStudentSearch('');
+    setConfirmed(false);
     setMappingBatch(batch);
     const currentlyMapped = allStudents
-      .filter((s) => s.batchName === batch.batchName)
+      .filter(s => s.batchName === batch.batchName && s.classLevel === batch.classLevel && (!s.preparingFor?.length || s.preparingFor.includes(batch.targetExam)))
       .map((s) => s._id);
     setSelectedStudentIds(currentlyMapped);
   };
 
   const toggleStudent = (id: string) => {
+    setConfirmed(false);
     setSelectedStudentIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -116,8 +140,11 @@ export default function AdminBatches() {
     try {
       await apiFetch(`/admin/batches/${mappingBatch._id}/map-students`, {
         method: 'POST',
-        body: JSON.stringify({ studentIds: selectedStudentIds })
+        body: JSON.stringify({ studentIds: selectedStudentIds,
+          previousIds: allStudents.filter(st => st.batchName === mappingBatch.batchName).map(st => st._id),
+          transfers: transfers.map(st => ({ id: st._id, from: st.batchName })) })
       });
+      notify.success('Student assignments updated');
       setMappingBatch(null);
       loadData();
     } catch (err: any) {
@@ -128,6 +155,7 @@ export default function AdminBatches() {
   };
 
   const filteredBatches = batches
+    .filter(b => !examFilter || b.targetExam === examFilter)
     .filter((b) => !classFilter || b.classLevel === classFilter)
     .filter(
       (b) =>
@@ -136,6 +164,7 @@ export default function AdminBatches() {
         b.batchCode.toLowerCase().includes(search.toLowerCase())
     );
 
+  const pager = usePages(filteredBatches, 'batches', [classFilter, examFilter, search]);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -144,22 +173,27 @@ export default function AdminBatches() {
             Batches
           </h1>
           <p className="text-[13px] text-slate-500 mt-0.5">
-            Organize student cohorts and assign them to scheduled examinations.
+            Create a batch for one class and target exam, then add students under Manage students.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <select
-            value={classFilter}
+            aria-label="Filter by class" value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
             className="h-9 px-3.5 rounded-full border border-slate-200/80 bg-white/90 text-xs font-semibold text-[#0B1736] focus:outline-none"
           >
             <option value="">All Classes</option>
-            {['Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', '12th passed'].map((c) => (
+            {levels.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
 
+          <select aria-label="Filter by target exam" value={examFilter} onChange={e => setExamFilter(e.target.value)}
+            className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-semibold">
+            <option value="">All target exams</option>
+            {categories.map(c => <option key={c}>{c}</option>)}
+          </select>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -185,62 +219,25 @@ export default function AdminBatches() {
           No batches found. Create your first batch to start organizing students.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredBatches.map((b) => (
-            <div
-              key={b._id}
-              className="glass-panel rounded-2xl p-6 flex flex-col justify-between space-y-5 hover:bg-white/95 transition"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#EEF3FA] text-[#0B1736]">
-                    {b.targetExam} · {b.classLevel}
-                  </span>
-                  <span className="font-mono-num text-[11px] font-semibold text-slate-400">
-                    {b.batchCode}
-                  </span>
-                </div>
-                <h3 className="font-serif-display text-xl font-semibold text-[#0B1736]">{b.batchName}</h3>
-                <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                  {b.description || 'Active preparation cohort'}
-                </p>
-              </div>
-
-              <div className="pt-4 border-t border-slate-200/60 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#0B1736] inline-flex items-center gap-1.5">
-                  <span className="w-7 h-7 rounded-full bg-[#EEF3FA] flex items-center justify-center">
-                    <Users className="w-3.5 h-3.5 text-[#0B1736]" />
-                  </span>
-                  <span className="font-mono-num">{b.studentCount || 0}</span>
-                  <span className="text-slate-500 font-normal">students</span>
-                </span>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => openMapStudents(b)}
-                    className="btn-sm bg-[#0B1736] hover:bg-[#152A62] text-white"
-                  >
-                    Map
-                  </button>
-                  <button
-                    onClick={() => openEditModal(b)}
-                    className="btn-icon"
-                    title="Edit batch"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setDeleteTarget(b)}
-                    className="btn-icon hover:bg-rose-50 hover:text-rose-600"
-                    title="Delete batch"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
+        <RecordsTable label="Batches" columns={['Batch','Class','Target exam','Students','Actions']} footer={pager.controls}>
+          {pager.rows.map(b => (
+            <tr key={b._id}>
+              <td className="max-w-xs break-words">
+                <div className="text-sm font-semibold text-[#0B1736]">{b.batchName}</div>
+                <div className="mt-1 font-mono text-[11px]">{b.batchCode}</div>
+                {b.description && <p className="mt-1">{b.description}</p>}
+              </td>
+              <td>{b.classLevel}</td>
+              <td>{b.targetExam}</td>
+              <td><span className="inline-flex items-center gap-2"><Users size={14}/>{b.studentCount ?? 0}</span></td>
+              <td><div className="flex items-center justify-end gap-2">
+                <button className="btn-sm bg-[#0B1736] text-white whitespace-nowrap" onClick={() => openMapStudents(b)}>Manage students</button>
+                <button className="btn-icon" title="Edit batch" onClick={() => openEditModal(b)}><Pencil size={15}/></button>
+                <button className="btn-icon hover:text-rose-600" title="Delete batch" onClick={() => setDeleteTarget(b)}><Trash2 size={15}/></button>
+              </div></td>
+            </tr>
           ))}
-        </div>
+        </RecordsTable>
       )}
 
       {/* Create / Edit Batch Modal */}
@@ -284,14 +281,11 @@ export default function AdminBatches() {
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5">Target Exam</label>
                   <select
-                    value={targetExam}
+                    aria-label="Target exam" value={targetExam}
                     onChange={(e) => setTargetExam(e.target.value)}
                     className="pill-input w-full px-4 py-2.5 text-xs font-semibold"
                   >
-                    <option value="JEE Main">JEE Main</option>
-                    <option value="JEE Advanced">JEE Advanced</option>
-                    <option value="NEET">NEET</option>
-                    <option value="Foundation">Foundation</option>
+                    {categories.map(c => <option key={c}>{c}</option>)}
                   </select>
                 </div>
               </div>
@@ -299,11 +293,11 @@ export default function AdminBatches() {
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">Class</label>
                 <select
-                  value={classLevel}
+                  aria-label="Class" value={classLevel}
                   onChange={(e) => setClassLevel(e.target.value)}
                   className="pill-input w-full px-4 py-2.5 text-xs font-semibold"
                 >
-                  {['Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', '12th passed'].map((c) => (
+                  {levels.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
@@ -343,14 +337,14 @@ export default function AdminBatches() {
       {/* Map Students Modal */}
       {mappingBatch && (
         <div className="fixed inset-0 bg-[#0B1736]/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="glass-modal rounded-[28px] max-w-xl w-full p-7 space-y-5">
+          <div className="glass-modal rounded-[28px] max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-7 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">
-                  Map Students to {mappingBatch.batchName}
+                  Manage students ? {mappingBatch.batchName}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {selectedStudentIds.length} student(s) selected
+                  {mappingBatch.classLevel} ? {mappingBatch.targetExam} ? {selectedStudentIds.length} selected
                 </p>
               </div>
               <button
@@ -361,8 +355,12 @@ export default function AdminBatches() {
               </button>
             </div>
 
+            <p className="text-xs text-slate-600">Only approved students in this class with a matching or unset target exam are listed. A student can belong to one batch at a time.</p>
+            <input type="search" aria-label="Search students" placeholder="Search name, roll number, email or batch"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={studentSearch}
+              onChange={e => setStudentSearch(e.target.value)} />
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 rounded-2xl bg-[#F8FAFD] border border-slate-200/70">
-              {allStudents.map((st) => {
+              {members.rows.map((st) => {
                 const checked = selectedStudentIds.includes(st._id);
                 return (
                   <label
@@ -391,11 +389,22 @@ export default function AdminBatches() {
                   </label>
                 );
               })}
-              {allStudents.length === 0 && (
-                <div className="py-10 text-center text-xs text-slate-400">No approved students available.</div>
+              {matches.length === 0 && (
+                <div className="py-10 text-center text-xs text-slate-400">No matching approved students.</div>
               )}
             </div>
-
+            {members.controls}
+            {needsReview && <div className="space-y-2 rounded-xl bg-amber-50 p-4 text-xs text-amber-950">
+              <strong>Review assignment changes</strong>
+              <div className="max-h-28 overflow-y-auto space-y-1">
+                {transfers.map(st => <p key={st._id}>{st.name} ({st.rollNo}) ? {st.batchName} ? {mappingBatch.batchName}</p>)}
+                {removed.map(st => <p key={st._id}>{st.name} ({st.rollNo}) ? {mappingBatch.batchName} ? Unassigned</p>)}
+              </div>
+              <label className="flex gap-2 items-center font-semibold">
+                <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/>
+                Confirm changes to upcoming exam access
+              </label>
+            </div>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -406,11 +415,11 @@ export default function AdminBatches() {
               </button>
               <button
                 onClick={saveStudentMapping}
-                disabled={savingMap}
+                disabled={savingMap || (needsReview && !confirmed)}
                 className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-md cursor-pointer"
               >
                 <Check className="w-4 h-4 text-[#E5B94E]" />
-                {savingMap ? 'Saving...' : 'Save Mapping'}
+                {savingMap ? 'Saving...' : 'Save assignments'}
               </button>
             </div>
           </div>
@@ -419,7 +428,7 @@ export default function AdminBatches() {
       <ConfirmDialog
         open={!!deleteTarget}
         title={`Delete Batch "${deleteTarget?.batchName}"?`}
-        description="Students in this batch will remain in your roster, but the batch grouping will be removed."
+        description={'Students will become unassigned and keep their results. Batches linked to drafts or exams awaiting completion or publication cannot be deleted.'}
         confirmLabel="Delete Batch"
         variant="danger"
         onCancel={() => setDeleteTarget(null)}

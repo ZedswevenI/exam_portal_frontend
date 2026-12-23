@@ -40,6 +40,8 @@ export default function ExamPlayer() {
   const [showInstructions, setShowInstructions] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const [saveWarning, setSaveWarning] = useState('');
   const [textSize, setTextSize] = useState<0 | 1 | 2>(1);
   const [showCalculator, setShowCalculator] = useState(false);
   const [violationCount, setViolationCount] = useState(0);
@@ -121,7 +123,7 @@ export default function ExamPlayer() {
 
   // Periodic 10s heartbeat to detect admin pause / disable / remove / force-submit
   useEffect(() => {
-    if (loading || error || isPausedByAdmin || !hasAgreedGate || !questions.length) return;
+    if (loading || error || submitting || isStudentLocked || isPausedByAdmin || !hasAgreedGate || !questions.length) return;
     const hb = setInterval(() => {
       const curQ = questions[currentIndex];
       if (curQ && answersRef.current[curQ._id]) {
@@ -129,7 +131,7 @@ export default function ExamPlayer() {
       }
     }, 10000);
     return () => clearInterval(hb);
-  }, [loading, error, isPausedByAdmin, hasAgreedGate, questions, currentIndex]);
+  }, [loading, error, isPausedByAdmin, isStudentLocked, submitting, hasAgreedGate, questions, currentIndex]);
 
   // Proctoring & Screen Lock enforcement (mirrors suguna_exam_web ExamLockService)
   useEffect(() => {
@@ -235,33 +237,36 @@ export default function ExamPlayer() {
 
   // Poll every 4s while locked so student resumes automatically when Admin clicks Resume
   useEffect(() => {
-    if (!isStudentLocked || !id) return;
+    if ((!isStudentLocked && !isPausedByAdmin) || !id) return;
     const poll = setInterval(() => {
       apiFetch(`/student/exams/${id}/status`)
         .then((res) => {
-          if (res?.attemptStatus === 'in_progress') {
+          if (['submitted', 'evaluated'].includes(res?.attemptStatus)) {
+            navigate('/student/analysis/' + id, { replace: true });
+          } else if (res?.examStatus === 'live' && (!res.attemptStatus || res.attemptStatus === 'in_progress')) {
+            setIsPausedByAdmin(false);
             setIsStudentLocked(false);
             setViolationWarning('');
-            startExam();
+            if (!questions.length || isStudentLocked) startExam();
           }
         })
         .catch(() => {});
     }, 4000);
     return () => clearInterval(poll);
-  }, [isStudentLocked, id]);
+  }, [isStudentLocked, isPausedByAdmin, id, questions.length]);
 
   // Timer & per-question time tracking
   useEffect(() => {
-    if (loading || error || isPausedByAdmin || isStudentLocked || !hasAgreedGate || !questions.length) return;
+    if (loading || error || submitting || isPausedByAdmin || isStudentLocked || !hasAgreedGate || !questions.length) return;
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleSubmitExam();
-          return 0;
-        }
-        return prev - 1;
-      });
+      if (timeLeftRef.current <= 1) {
+        clearInterval(timer);
+        timeLeftRef.current = 0;
+        setTimeLeft(0);
+        handleSubmitExam();
+        return;
+      }
+      setTimeLeft(prev => prev - 1);
       const currentQ = questions[currentIndex];
       if (currentQ) {
         setAnswers((prev) => {
@@ -275,7 +280,7 @@ export default function ExamPlayer() {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [loading, error, isPausedByAdmin, hasAgreedGate, questions, currentIndex]);
+  }, [loading, error, isPausedByAdmin, isStudentLocked, submitting, hasAgreedGate, questions, currentIndex]);
 
   const syncQuestionToServer = async (qState: AnswerState) => {
     if (!id) return;
@@ -287,13 +292,18 @@ export default function ExamPlayer() {
           timeRemainingSeconds: timeLeftRef.current
         })
       });
+      setSaveWarning('');
     } catch (err: any) {
-      if (err.status === 423 || err.data?.paused) {
+      if (err.data?.studentLocked) {
+        setIsStudentLocked(true);
+      } else if (err.status === 423 || err.data?.paused) {
         setIsPausedByAdmin(true);
-      } else if (err.status === 409 || err.data?.forceSubmitted) {
+      } else if (err.status === 409 || err.data?.ended || err.data?.forceSubmitted) {
         navigate(`/student/analysis/${id}`);
       } else if (err.status === 403 || err.data?.disabledForStudent || err.data?.removed) {
         setError(err.message || 'Access revoked by Administrator');
+      } else {
+        setSaveWarning('Connection interrupted. Keep this tab open until your answers sync.');
       }
     }
   };
@@ -377,7 +387,8 @@ export default function ExamPlayer() {
   };
 
   const handleSubmitExam = async () => {
-    if (!id || submitting) return;
+    if (!id || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await apiFetch(`/student/exams/${id}/submit`, {
@@ -390,7 +401,16 @@ export default function ExamPlayer() {
       await releaseScreenLock();
       navigate(`/student/analysis/${id}`);
     } catch (err: any) {
-      setError(err.message || 'Submission failed');
+      submittingRef.current = false;
+      if (err.status === 409) {
+        navigate('/student/analysis/' + id, { replace: true });
+      } else if (err.status === 423) {
+        setShowSubmitConfirm(false);
+        setIsPausedByAdmin(true);
+      } else {
+        setSaveWarning('Submission failed. Check your connection and retry.');
+        setShowSubmitConfirm(true);
+      }
       setSubmitting(false);
     }
   };
@@ -482,7 +502,7 @@ export default function ExamPlayer() {
           </div>
           <h2 className="text-xl font-bold text-slate-900">Examination Paused</h2>
           <p className="text-sm text-slate-600 mt-2">
-            This examination has been paused by the Administrator. Your progress is safely saved. Please try again once resumed.
+            This examination has been paused by the Administrator. Your progress is safely saved. The exam will reopen automatically when your school resumes it.
           </p>
           <button
             onClick={() => navigate('/student')}
@@ -657,22 +677,23 @@ export default function ExamPlayer() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+      {saveWarning && <div role="alert" className="fixed inset-x-0 bottom-0 z-[100] bg-amber-100 text-amber-950 text-sm px-4 py-3 text-center">{saveWarning}</div>}
       {/* Top Header */}
-      <header className="bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] text-white px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30 shadow-md">
+      <header className="bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] text-white px-3 sm:px-6 min-h-16 py-2 flex flex-wrap gap-2 items-center justify-between sticky top-0 z-30 shadow-md">
         <div className="flex items-center gap-3">
-          <CompeteEduLogo size={36} className="rounded-xl shadow-xs" />
+          <CompeteEduLogo size={36} className="hidden sm:block rounded-xl shadow-xs" />
           <div>
-            <div className="font-bold text-white text-sm sm:text-base leading-tight">
+            <div className="font-bold text-white text-sm sm:text-base leading-tight max-w-[42vw] truncate">
               {exam?.examName}
             </div>
-            <div className="text-xs text-indigo-200">
+            <div className="hidden lg:block text-xs text-indigo-200">
               {user?.name} · {user?.rollNo} · {user?.batchName}
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className={`px-3.5 py-1.5 rounded-xl border font-mono text-sm sm:text-base font-extrabold flex items-center gap-2 ${
+          <div className={`px-2 sm:px-3.5 py-1.5 rounded-xl border font-mono text-sm sm:text-base font-extrabold flex items-center gap-2 ${
             timeLeft < 300
               ? 'bg-rose-500/20 border-rose-400 text-rose-200 animate-pulse'
               : 'bg-white/10 border-white/20 text-cyan-300'
@@ -775,7 +796,7 @@ export default function ExamPlayer() {
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Question Card */}
         {currentQ && (
-          <div className="lg:col-span-8 xl:col-span-9 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
+          <div className="min-w-0 lg:col-span-8 xl:col-span-9 bg-white border border-slate-200 rounded-2xl p-4 sm:p-8 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-900">Question {currentIndex + 1}</h2>
               <div className="text-xs font-medium text-slate-500">
@@ -960,7 +981,7 @@ export default function ExamPlayer() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="grid grid-cols-2 sm:flex items-stretch gap-2">
                 <button
                   onClick={handleMarkAndNext}
                   className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"

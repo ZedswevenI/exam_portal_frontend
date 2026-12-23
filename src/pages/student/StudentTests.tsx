@@ -1,3 +1,4 @@
+import { usePages } from '../../components/Pagination';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -39,11 +40,13 @@ export default function StudentTests() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
+  const [loadError, setLoadError] = useState('');
   const loadExams = () => {
+    setLoadError('');
     setLoading(true);
     apiFetch('/student/exams')
       .then((res) => setExams(res.exams || []))
-      .catch(console.error)
+      .catch(err => setLoadError(err.message || 'Could not load exams.'))
       .finally(() => setLoading(false));
   };
 
@@ -52,15 +55,15 @@ export default function StudentTests() {
   }, []);
 
   const activeInProgressExam = exams.find(
-    (e) => e.myAttempt && ['in_progress', 'paused'].includes(e.myAttempt.status) && !e.isDisabledForMe
+    (e) => e.status === 'live' && e.myAttempt?.status === 'in_progress' && !e.isDisabledForMe
   );
 
   const openCount = exams.filter(
-    (e) => ['live', 'published', 'paused'].includes(e.status) && !['submitted', 'evaluated'].includes(e.myAttempt?.status)
+    (e) => e.status === 'live' && !e.isDisabledForMe && !['submitted', 'evaluated'].includes(e.myAttempt?.status)
   ).length;
   const attemptedCount = exams.filter((e) => ['submitted', 'evaluated'].includes(e.myAttempt?.status)).length;
   const publishedCount = exams.filter(
-    (e) => e.status === 'result_published' || ['submitted', 'evaluated'].includes(e.myAttempt?.status)
+    (e) => e.status === 'result_published'
   ).length;
 
   const filteredExams = exams.filter((e) => {
@@ -74,13 +77,15 @@ export default function StudentTests() {
       if (!match) return false;
     }
     const isAttempted = ['submitted', 'evaluated'].includes(e.myAttempt?.status);
-    if (activeTab === 'open') return ['live', 'published', 'paused'].includes(e.status) && !isAttempted;
+    if (activeTab === 'open') return e.status === 'live' && !e.isDisabledForMe && !isAttempted;
     if (activeTab === 'attempted') return isAttempted;
-    if (activeTab === 'published') return e.status === 'result_published' || isAttempted;
+    if (activeTab === 'published') return e.status === 'result_published';
     return true;
   });
 
   const categories = Array.from(new Set(exams.map((e) => e.examCategory).filter(Boolean)));
+
+  const pager = usePages(filteredExams, 'tests', [activeTab, categoryFilter, searchQuery], 6);
 
   return (
     <div className="space-y-6">
@@ -96,7 +101,7 @@ export default function StudentTests() {
         </div>
       </div>
 
-      {/* Active Exam Resume Banner (from suguna_exam_web) */}
+      {loadError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{loadError}</p>}
       {activeInProgressExam && (
         <div className="rounded-2xl bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] text-white p-5 shadow-lg shadow-[#0B1736]/20 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
@@ -127,10 +132,10 @@ export default function StudentTests() {
 
       {/* Toolbar: Filter Tabs, Search & Refresh (from suguna_exam_web) */}
       <div className="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap p-1 rounded-full bg-[#EEF3FA]" role="tablist" aria-label="Filter exams">
+        <div className="inline-flex flex-wrap p-1 rounded-2xl bg-[#EEF3FA]" role="tablist" aria-label="Filter exams">
           {[
             { key: 'all' as ExamFilterTab, label: 'All', count: exams.length },
-            { key: 'open' as ExamFilterTab, label: 'Open', count: openCount },
+            { key: 'open' as ExamFilterTab, label: 'Live', count: openCount },
             { key: 'attempted' as ExamFilterTab, label: 'Attempted', count: attemptedCount },
             { key: 'published' as ExamFilterTab, label: 'Results', count: publishedCount }
           ].map((tab) => (
@@ -138,7 +143,7 @@ export default function StudentTests() {
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className={`h-8 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
                 activeTab === tab.key
                   ? 'bg-[#0B1736] text-white shadow-xs'
                   : 'text-slate-600 hover:text-[#0B1736]'
@@ -182,7 +187,7 @@ export default function StudentTests() {
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                aria-label="Clear search" onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -204,7 +209,7 @@ export default function StudentTests() {
 
       {/* Exam Cards Grid */}
       {loading && exams.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-5">
           {[1, 2, 3].map((i) => (
             <div key={i} className="glass-panel rounded-2xl h-64 animate-pulse" />
           ))}
@@ -234,8 +239,9 @@ export default function StudentTests() {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredExams.map((ex) => {
+        <>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-5">
+          {pager.rows.map((ex) => {
             const att = ex.myAttempt;
             const isSubmitted = att && ['submitted', 'evaluated'].includes(att.status);
             const isInProgress = att && ['in_progress', 'paused'].includes(att.status);
@@ -243,11 +249,11 @@ export default function StudentTests() {
             return (
               <article
                 key={ex._id}
-                className="glass-panel rounded-2xl p-6 flex flex-col justify-between space-y-4 hover:bg-white/95 transition"
+                className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 min-w-0 flex flex-col justify-between space-y-4 hover:border-blue-300 transition"
               >
                 <div className="space-y-3">
                   {/* Code & Status */}
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono-num text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#EEF3FA] text-[#0B1736]">
                       {ex.examCode}
                     </span>
@@ -317,7 +323,7 @@ export default function StudentTests() {
                     >
                       <BarChart3 className="w-4 h-4 text-[#E5B94E]" />
                       <span>
-                        {isSubmitted
+                        {ex.status !== 'result_published' ? 'View Responses' : isSubmitted
                           ? `View Result (${att.obtainedMarks}/${att.totalMarks})`
                           : 'View Result & Solutions'}
                       </span>
@@ -353,6 +359,8 @@ export default function StudentTests() {
             );
           })}
         </div>
+          {pager.controls}
+          </>
       )}
     </div>
   );

@@ -1,5 +1,7 @@
+import { usePages } from '../../components/Pagination';
+import { RecordsTable } from '../../components/RecordsTable';
 import React, { useEffect, useState } from 'react';
-import { Plus, Shield, Trash2, Check, X, Search } from 'lucide-react';
+import { Plus, Trash2, Check, X, Search } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { notify } from '../../components/Toast';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -58,6 +60,7 @@ export default function AdminUsers() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!allowedMenus.length) return notify.error('Select at least one menu.');
     try {
       await apiFetch('/admin/users', {
         method: 'POST',
@@ -73,11 +76,12 @@ export default function AdminUsers() {
   };
 
   const handleToggleUserMenu = async (u: any, menuKey: string) => {
-    const current: string[] = u.allowedMenus || ALL_MENUS.map((m) => m.key);
+    const current: string[] = u.allowedMenus?.length ? u.allowedMenus : ALL_MENUS.map((m) => m.key);
     const nextMenus = current.includes(menuKey)
       ? current.filter((k) => k !== menuKey)
       : [...current, menuKey];
 
+    if (!nextMenus.length) return notify.error('Keep at least one menu available.');
     setSavingId(u._id);
     try {
       await apiFetch(`/admin/users/${u._id}/menus`, {
@@ -133,6 +137,7 @@ export default function AdminUsers() {
         u.email?.toLowerCase().includes(search.toLowerCase())
     );
 
+  const pager = usePages(filteredUsers, 'users', [roleFilter, search]);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -184,24 +189,14 @@ export default function AdminUsers() {
       {loading ? (
         <div className="py-16 text-center text-sm text-slate-500">Loading users...</div>
       ) : (
-        <div className="space-y-4">
-          {filteredUsers.map((u) => {
-            const userMenus: string[] = u.allowedMenus || ALL_MENUS.map((m) => m.key);
+        <RecordsTable label="User management" columns={['User','Role','Menu permissions','Actions']} footer={pager.controls}>
+          {!pager.rows.length && <tr><td colSpan={4}><p className="text-center py-8">No users match these filters.</p></td></tr>}
+          {pager.rows.map(u => {
+            const userMenus: string[] = u.allowedMenus?.length ? u.allowedMenus : ALL_MENUS.map(m => m.key);
             return (
-              <div key={u._id} className="glass-panel rounded-2xl p-6 space-y-4 hover:bg-white/95 transition">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-full bg-[#0B1736] text-[#E5B94E] font-bold flex items-center justify-center shrink-0">
-                      <Shield className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="font-semibold text-[#0B1736] text-base">{u.name}</div>
-                      <div className="text-xs text-slate-400 font-mono-num">{u.email}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <select
+              <tr key={u._id}>
+                <td><div className="font-semibold text-sm text-[#0B1736]">{u.name}</div>{u.email}</td>
+                <td><select aria-label={"Role for " + u.name}
                       value={u.adminRole || 'Super Admin'}
                       disabled={savingId === u._id}
                       onChange={(e) => handleUserRoleChange(u, e.target.value)}
@@ -212,23 +207,10 @@ export default function AdminUsers() {
                           {role}
                         </option>
                       ))}
-                    </select>
-
-                    <button
-                      onClick={() => setDeleteTarget(u)}
-                      className="p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                      title="Delete user"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-slate-200/60">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
-                    Menu Permissions
-                  </div>
-                  <div className="flex flex-wrap gap-2">
+                    </select></td>
+                <td><details>
+                  <summary className="cursor-pointer font-semibold text-blue-900">{userMenus.length} of {ALL_MENUS.length} menus</summary>
+                  <div className="flex flex-wrap gap-2 mt-2">
                     {ALL_MENUS.map((m) => {
                       const active = userMenus.includes(m.key);
                       return (
@@ -236,7 +218,7 @@ export default function AdminUsers() {
                           key={m.key}
                           type="button"
                           disabled={savingId === u._id}
-                          onClick={() => handleToggleUserMenu(u, m.key)}
+                          aria-pressed={active} onClick={() => handleToggleUserMenu(u, m.key)}
                           className={`px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
                             active
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
@@ -249,11 +231,12 @@ export default function AdminUsers() {
                       );
                     })}
                   </div>
-                </div>
-              </div>
+                </details></td>
+                <td><button className="btn-icon hover:text-rose-600" title="Delete user" onClick={() => setDeleteTarget(u)}><Trash2 size={16}/></button></td>
+              </tr>
             );
           })}
-        </div>
+        </RecordsTable>
       )}
 
       {showAdd && (

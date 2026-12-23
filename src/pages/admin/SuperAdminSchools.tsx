@@ -1,3 +1,4 @@
+import { usePages } from '../../components/Pagination';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -197,6 +198,8 @@ export default function SuperAdminSchools() {
   const inputCls =
     'w-full px-4 py-2.5 rounded-full bg-[#EEF3FA] text-sm text-[#0B1736] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3B82F6]/10 transition';
 
+  const pager = usePages(filteredSchools, 'schools', [searchQuery], 6);
+
   return (
     <div
       className="min-h-screen flex flex-col bg-[#F3F6FB] text-[#0B1736]"
@@ -297,9 +300,14 @@ export default function SuperAdminSchools() {
         {/* Schools Grid */}
         {loading ? (
           <div className="py-16 text-center text-sm text-slate-500">Loading schools...</div>
+        ) : !filteredSchools.length ? (
+          <p className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500">
+            {schools.length ? 'No schools match your search.' : 'No schools have been added yet.'}
+          </p>
         ) : (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {filteredSchools.map((s) => (
+            {pager.rows.map((s) => (
               <div
                 key={s._id}
                 className="rounded-[28px] bg-white/85 backdrop-blur-xl border border-white/95 p-6 sm:p-7 shadow-[0_18px_44px_-18px_rgba(11,23,54,0.1)] hover:bg-white transition space-y-5"
@@ -407,6 +415,8 @@ export default function SuperAdminSchools() {
               </div>
             ))}
           </div>
+          {pager.controls}
+          </>
         )}
       </main>
 
