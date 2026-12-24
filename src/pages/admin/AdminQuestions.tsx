@@ -3,7 +3,7 @@ import { RecordsTable } from '../../components/RecordsTable';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { notify } from '../../components/Toast';
 import React, { useEffect, useState } from 'react';
-import { Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { MathText } from '../../components/MathText';
 import { QuestionCreatorModal, QUESTION_TYPE_OPTIONS } from '../../components/QuestionCreatorModal';
@@ -11,6 +11,7 @@ import { ImportQuestionsModal } from '../../components/ImportQuestionsModal';
 import { useSearchParams } from 'react-router-dom';
 import { ExamPaperView } from './ExamPaperView';
 import { classLabel } from '../../components/EnrollmentFields';
+import { useAuth } from '../../lib/auth';
 
 export default function AdminQuestions() {
   const [params, setParams] = useSearchParams();
@@ -31,6 +32,7 @@ export default function AdminQuestions() {
 }
 
 function ReusableQuestions() {
+  const { user } = useAuth();
   const [questions, setQuestions] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<string[]>(['Physics', 'Chemistry', 'Mathematics', 'Biology']);
   const [subject, setSubject] = useState('');
@@ -41,6 +43,7 @@ function ReusableQuestions() {
   const [topic, setTopic] = useState('');
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState<any>(null);
   const [showImport, setShowImport] = useState(false);
 
   const loadSubjects = () => {
@@ -192,25 +195,51 @@ function ReusableQuestions() {
           footer={<Pagination total={total} label="questions" current={page} size={size} go={setPage}
             resize={n => { setPage(1); setSize(n); }} />}>
           {!questions.length && <tr><td colSpan={5}><p className="text-center py-8">No questions match your filters.</p></td></tr>}
-          {questions.map(q => (
-            <tr key={q._id}>
-              <td className="max-w-sm break-words">
-                <div className="text-[11px] mb-1 font-mono">{q.questionCode}</div>
-                <div className="text-sm text-[#0B1736] overflow-x-auto"><MathText text={q.questionText} /></div>
-                <details className="mt-2">
-                  <summary className="cursor-pointer font-semibold text-blue-900">Answer and solution</summary>
-                  {q.options?.map((o: any) => <MathText key={o.key} text={o.key + '. ' + o.text} />)}
-                  <p className="font-semibold text-emerald-700 my-1">Key: {q.correctAnswer || 'Manual grading'}</p>
-                  {q.solutionText && <MathText text={q.solutionText} />}
-                </details>
-              </td>
-              <td><strong>{q.subject}</strong><div className="mt-1">{q.topic || q.chapter}</div>
-                {q.classNo && <div>{classLabel(q.classNo)}</div>}</td>
-              <td>{typeLabel(q.questionType)}<div className="mt-1 capitalize">{q.difficulty}</div></td>
-              <td className="whitespace-nowrap">+{q.positiveMarks} / -{q.negativeMarks}</td>
-              <td><button className="btn-icon hover:text-rose-600" title="Delete question" onClick={() => setTarget(q)}><Trash2 size={16}/></button></td>
-            </tr>
-          ))}
+          {questions.map(q => {
+            const canModify = !user?.schoolId || (q.schoolId != null && String(q.schoolId) === String(user.schoolId));
+            return (
+              <tr key={q._id}>
+                <td className="max-w-sm break-words">
+                  <div className="text-[11px] mb-1 font-mono">{q.questionCode}</div>
+                  <div className="text-sm text-[#0B1736] overflow-x-auto"><MathText text={q.questionText} /></div>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer font-semibold text-blue-900">Answer and solution</summary>
+                    {q.options?.map((o: any) => <MathText key={o.key} text={o.key + '. ' + o.text} />)}
+                    <p className="font-semibold text-emerald-700 my-1">Key: {q.correctAnswer || 'Manual grading'}</p>
+                    {q.solutionText && <MathText text={q.solutionText} />}
+                  </details>
+                </td>
+                <td><strong>{q.subject}</strong><div className="mt-1">{q.topic || q.chapter}</div>
+                  {q.classNo && <div>{classLabel(q.classNo)}</div>}</td>
+                <td>{typeLabel(q.questionType)}<div className="mt-1 capitalize">{q.difficulty}</div></td>
+                <td className="whitespace-nowrap">+{q.positiveMarks} / -{q.negativeMarks}</td>
+                <td>
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      className="btn-icon hover:text-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={canModify ? 'Edit question' : 'Shared questions can only be edited by Super Admin'}
+                      aria-label="Edit question"
+                      disabled={!canModify}
+                      onClick={() => setEditingQuestion(q)}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-icon hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={canModify ? 'Delete question' : 'Shared questions can only be deleted by Super Admin'}
+                      aria-label="Delete question"
+                      disabled={!canModify}
+                      onClick={() => setTarget(q)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </RecordsTable>
       )}
 
@@ -218,13 +247,19 @@ function ReusableQuestions() {
         description={'Remove ' + target?.questionCode + ' from the question bank? Existing exam copies will remain.'}
         confirmLabel="Delete question" onCancel={() => setTarget(null)} onConfirm={handleDelete} />
 
-      {showAdd && (
+      {(showAdd || editingQuestion) && (
         <QuestionCreatorModal
+          key={editingQuestion?._id || 'new'}
+          initialQuestion={editingQuestion}
           onClose={() => {
             setShowAdd(false);
+            setEditingQuestion(null);
             loadSubjects();
           }}
-          onSaved={loadQuestions}
+          onSaved={() => {
+            notify.success(editingQuestion ? 'Question updated' : 'Question added');
+            loadQuestions();
+          }}
         />
       )}
       {showImport && (

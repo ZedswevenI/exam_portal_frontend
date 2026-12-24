@@ -35,6 +35,15 @@ interface Props {
   onSaved: () => void;
 }
 
+const DEFAULT_MCQ_OPTIONS = () => [
+  { key: 'A', text: '', isCorrect: true },
+  { key: 'B', text: '', isCorrect: false },
+  { key: 'C', text: '', isCorrect: false },
+  { key: 'D', text: '', isCorrect: false }
+];
+
+const MCQ_TYPES = ['mcq_single', 'mcq_multi', 'passage_qns'];
+
 export const QuestionCreatorModal: React.FC<Props> = ({
   examId = null,
   defaultSubject = 'Physics',
@@ -42,9 +51,9 @@ export const QuestionCreatorModal: React.FC<Props> = ({
   onClose,
   onSaved
 }) => {
-  const initialCorrectKeys = String(initialQuestion?.correctAnswer || '')
+  const initialCorrectKeys = String(initialQuestion?.correctAnswer ?? '')
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => s.trim().toUpperCase())
     .filter(Boolean);
 
   const [subject, setSubject] = useState(initialQuestion?.subject || defaultSubject);
@@ -77,28 +86,31 @@ export const QuestionCreatorModal: React.FC<Props> = ({
 
   const [questionText, setQuestionText] = useState(initialQuestion?.questionText || '');
   const [options, setOptions] = useState(
-    Array.isArray(initialQuestion?.options) && initialQuestion.options.length
+    MCQ_TYPES.includes(initialQuestion?.questionType) &&
+      Array.isArray(initialQuestion?.options) &&
+      initialQuestion.options.length
       ? initialQuestion.options.map((o: any) => ({
           key: o.key,
           text: o.text || '',
-          isCorrect: Boolean(o.isCorrect || initialCorrectKeys.includes(String(o.key)))
+          isCorrect: Boolean(o.isCorrect || initialCorrectKeys.includes(String(o.key).trim().toUpperCase()))
         }))
-      : [
-          { key: 'A', text: '', isCorrect: true },
-          { key: 'B', text: '', isCorrect: false },
-          { key: 'C', text: '', isCorrect: false },
-          { key: 'D', text: '', isCorrect: false }
-        ]
+      : DEFAULT_MCQ_OPTIONS()
   );
   const [scalarAnswer, setScalarAnswer] = useState(
-    ['integer', 'numeric', 'subjective'].includes(initialQuestion?.questionType) ? String(initialQuestion?.correctAnswer || '') : ''
+    ['integer', 'numeric', 'subjective'].includes(initialQuestion?.questionType)
+      ? String(initialQuestion?.correctAnswer ?? '')
+      : ''
   );
   const [trueFalseAnswer, setTrueFalseAnswer] = useState(
-    initialQuestion?.questionType === 'true_false' ? String(initialQuestion?.correctAnswer || 'True') : 'True'
+    initialQuestion?.questionType === 'true_false'
+      ? String(initialQuestion?.correctAnswer || 'True').trim().toLowerCase() === 'false'
+        ? 'False'
+        : 'True'
+      : 'True'
   );
   const [matrixLeft, setMatrixLeft] = useState(
     Array.isArray(initialQuestion?.leftColumn) && initialQuestion.leftColumn.length
-      ? initialQuestion.leftColumn
+      ? initialQuestion.leftColumn.map((item: any) => ({ key: item.key, text: item.text || '' }))
       : [
           { key: 'A', text: '' },
           { key: 'B', text: '' },
@@ -108,7 +120,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
   );
   const [matrixRight, setMatrixRight] = useState(
     Array.isArray(initialQuestion?.rightColumn) && initialQuestion.rightColumn.length
-      ? initialQuestion.rightColumn
+      ? initialQuestion.rightColumn.map((item: any) => ({ key: item.key, text: item.text || '' }))
       : [
           { key: 'P', text: '' },
           { key: 'Q', text: '' },
@@ -117,7 +129,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
         ]
   );
   const [matrixAnswer, setMatrixAnswer] = useState(
-    initialQuestion?.questionType === 'matrix' ? String(initialQuestion?.correctAnswer || 'A-P, B-Q, C-R, D-S') : 'A-P, B-Q, C-R, D-S'
+    initialQuestion?.questionType === 'matrix' ? String(initialQuestion?.correctAnswer ?? 'A-P, B-Q, C-R, D-S') : 'A-P, B-Q, C-R, D-S'
   );
   const [saving, setSaving] = useState(false);
 
@@ -128,6 +140,19 @@ export const QuestionCreatorModal: React.FC<Props> = ({
     setNegativeMarks(def.neg);
     setHasPartialMarking(def.partial);
     if (nextType === 'passage_qns') setEnablePassage(true);
+    if (MCQ_TYPES.includes(nextType)) {
+      setOptions((prev) => {
+        if (!prev.length || prev.every((o) => o.key === 'True' || o.key === 'False')) {
+          return DEFAULT_MCQ_OPTIONS();
+        }
+        if (nextType !== 'mcq_multi') {
+          const firstCorrect = prev.findIndex((o) => o.isCorrect);
+          const keep = firstCorrect >= 0 ? firstCorrect : 0;
+          return prev.map((o, i) => ({ ...o, isCorrect: i === keep }));
+        }
+        return prev;
+      });
+    }
   };
 
   const toggleCorrectOption = (key: string) => {
@@ -166,15 +191,24 @@ export const QuestionCreatorModal: React.FC<Props> = ({
           { key: 'False', text: 'False', isCorrect: trueFalseAnswer === 'False' }
         ];
       } else if (questionType === 'matrix') {
-        finalCorrectAnswer = matrixAnswer;
+        finalCorrectAnswer = matrixAnswer.trim();
+        if (!finalCorrectAnswer) {
+          notify.error('Please enter the correct mapping pairs.');
+          setSaving(false);
+          return;
+        }
       }
 
       const payload = {
         examId: examId || null,
-        sectionId: examId ? subject.slice(0, 3).toUpperCase() : null,
+        sectionId: examId
+          ? initialQuestion?.sectionId && initialQuestion.subject === subject
+            ? initialQuestion.sectionId
+            : subject.slice(0, 3).toUpperCase()
+          : null,
         subject,
         classNo,
-        topic: topic || subject,
+        topic: topic.trim() || subject,
         subTopic,
         questionType,
         difficulty,
@@ -182,8 +216,8 @@ export const QuestionCreatorModal: React.FC<Props> = ({
         negativeMarks: Number(negativeMarks),
         hasPartialMarking,
         partialMarkPerCorrect: Number(partialMarkPerCorrect),
-        numericMin: numericMin !== '' ? Number(numericMin) : null,
-        numericMax: numericMax !== '' ? Number(numericMax) : null,
+        numericMin: questionType === 'numeric' && numericMin !== '' ? Number(numericMin) : null,
+        numericMax: questionType === 'numeric' && numericMax !== '' ? Number(numericMax) : null,
         enablePassage,
         passageText: enablePassage ? passageText : '',
         enableInstruction,
@@ -271,7 +305,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
                 onChange={(e) => setClassNo(Number(e.target.value))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
               >
-                {[6, 7, 8, 9, 10, 11, 12].map((c) => (
+                {[5, 6, 7, 8, 9, 10, 11, 12].map((c) => (
                   <option key={c} value={c}>
                     Class {c}
                   </option>
@@ -593,7 +627,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
             >
               {saving ? 'Saving...' : initialQuestion ? 'Update Question' : 'Save Question'}
             </button>
