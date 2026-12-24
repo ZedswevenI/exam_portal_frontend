@@ -124,7 +124,7 @@ export default function ExamPlayer() {
     setCanRetryOpen(false);
     return apiFetch(`/student/exams/${id}/start`, {
       method: 'POST',
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(45000),
       body: JSON.stringify(code !== undefined ? { passcode: code } : {})
     })
       .then((res) => {
@@ -214,7 +214,7 @@ export default function ExamPlayer() {
     try {
       if (!batch.length && !heartbeat) return;
       await apiFetch('/student/exams/' + id + '/answer', {
-        method: 'POST', signal: AbortSignal.timeout(8000),
+        method: 'POST', signal: AbortSignal.timeout(15000),
         body: JSON.stringify({ answers: batch, proctoringRound: round.current, timeRemainingSeconds: timeLeftRef.current })
       });
       lastSave.current = Date.now();
