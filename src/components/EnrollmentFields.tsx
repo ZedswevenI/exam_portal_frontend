@@ -30,7 +30,7 @@ export function EnrollmentFields({ batches, level, target, batch, setLevel, setT
     <label className="block">3. Assign batch
       <select className={control} value={batch} disabled={!target || !level} onChange={e => setBatch(e.target.value)}>
         <option value="">Unassigned</option>
-        {options.map(b => <option key={b._id} value={b.batchName}>{b.batchName} · {b.studentCount || 0} students</option>)}
+        {options.map(b => <option key={b._id} value={b.batchName}>{b.batchName} · {b.studentCount || 0} {b.studentCount === 1 ? 'student' : 'students'}</option>)}
       </select>
     </label>
     {target && !batch && <p className="font-normal leading-5">

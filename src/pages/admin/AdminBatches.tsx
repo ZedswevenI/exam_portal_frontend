@@ -36,7 +36,7 @@ export default function AdminBatches() {
     Promise.all([apiFetch('/admin/batches'), apiFetch('/admin/students')])
       .then(([bRes, sRes]) => {
         setBatches(bRes.batches || []);
-        setAllStudents((sRes.students || []).filter((s: any) => s.approvalStatus === 'approved'));
+        setAllStudents(sRes.students || []);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -341,10 +341,10 @@ export default function AdminBatches() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-serif-display text-xl font-semibold text-[#0B1736]">
-                  Manage students ? {mappingBatch.batchName}
+                  Manage students · {mappingBatch.batchName}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {mappingBatch.classLevel} ? {mappingBatch.targetExam} ? {selectedStudentIds.length} selected
+                  {mappingBatch.classLevel} · {mappingBatch.targetExam} · {selectedStudentIds.length} selected
                 </p>
               </div>
               <button
@@ -355,7 +355,7 @@ export default function AdminBatches() {
               </button>
             </div>
 
-            <p className="text-xs text-slate-600">Only approved students in this class with a matching or unset target exam are listed. A student can belong to one batch at a time.</p>
+            <p className="text-xs text-slate-600">Only students in this class with a matching or unset target exam are listed. A student can belong to one batch at a time.</p>
             <input type="search" aria-label="Search students" placeholder="Search name, roll number, email or batch"
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={studentSearch}
               onChange={e => setStudentSearch(e.target.value)} />
@@ -390,15 +390,15 @@ export default function AdminBatches() {
                 );
               })}
               {matches.length === 0 && (
-                <div className="py-10 text-center text-xs text-slate-400">No matching approved students.</div>
+                <div className="py-10 text-center text-xs text-slate-400">No matching students.</div>
               )}
             </div>
             {members.controls}
             {needsReview && <div className="space-y-2 rounded-xl bg-amber-50 p-4 text-xs text-amber-950">
               <strong>Review assignment changes</strong>
               <div className="max-h-28 overflow-y-auto space-y-1">
-                {transfers.map(st => <p key={st._id}>{st.name} ({st.rollNo}) ? {st.batchName} ? {mappingBatch.batchName}</p>)}
-                {removed.map(st => <p key={st._id}>{st.name} ({st.rollNo}) ? {mappingBatch.batchName} ? Unassigned</p>)}
+                {transfers.map(st => <p key={st._id}>{st.name} ({st.rollNo}) · {st.batchName} → {mappingBatch.batchName}</p>)}
+                {removed.map(st => <p key={st._id}>{st.name} ({st.rollNo}) · {mappingBatch.batchName} → Unassigned</p>)}
               </div>
               <label className="flex gap-2 items-center font-semibold">
                 <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/>

@@ -1,24 +1,22 @@
+type FullscreenDocument = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+
+export function isExamFullscreen(): boolean {
+  return Boolean(document.fullscreenElement || (document as FullscreenDocument).webkitFullscreenElement);
+}
+
 export async function engageScreenLock(): Promise<boolean> {
   try {
     const docEl = document.documentElement as any;
-    if (!document.fullscreenElement) {
+    if (!isExamFullscreen()) {
       if (docEl.requestFullscreen) {
         await docEl.requestFullscreen({ navigationUI: 'hide' });
       } else if (docEl.webkitRequestFullscreen) {
         await docEl.webkitRequestFullscreen();
       }
     }
-    const nav = navigator as any;
-    if (nav.keyboard && typeof nav.keyboard.lock === 'function') {
-      try {
-        await nav.keyboard.lock(['Escape', 'F11']);
-      } catch {
-        // Ignore if unsupported
-      }
-    }
-    return !!document.fullscreenElement;
+    return isExamFullscreen();
   } catch {
-    return !!document.fullscreenElement;
+    return isExamFullscreen();
   }
 }
 
@@ -34,27 +32,11 @@ export async function releaseScreenLock(): Promise<void> {
   try {
     if (document.fullscreenElement && document.exitFullscreen) {
       await document.exitFullscreen();
+    } else if ((document as FullscreenDocument).webkitFullscreenElement) {
+      (document as FullscreenDocument).webkitExitFullscreen?.();
     }
   } catch {
     // Ignore
   }
 }
 
-export function playAlertTone(): void {
-  try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(520, ctx.currentTime);
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.28);
-  } catch {
-    // Ignore
-  }
-}

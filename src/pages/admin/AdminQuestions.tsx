@@ -8,14 +8,37 @@ import { apiFetch } from '../../lib/api';
 import { MathText } from '../../components/MathText';
 import { QuestionCreatorModal, QUESTION_TYPE_OPTIONS } from '../../components/QuestionCreatorModal';
 import { ImportQuestionsModal } from '../../components/ImportQuestionsModal';
+import { useSearchParams } from 'react-router-dom';
+import { ExamPaperView } from './ExamPaperView';
+import { classLabel } from '../../components/EnrollmentFields';
 
 export default function AdminQuestions() {
+  const [params, setParams] = useSearchParams();
+  const byExam = params.get('view') === 'exam' || params.has('examId');
+  return (
+    <div className="space-y-6">
+      <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736]">Question Bank</h1>
+      <nav aria-label="Question bank views" className="flex flex-wrap gap-2">
+        <button type="button" className={byExam ? 'btn-secondary' : 'btn-primary'} aria-pressed={!byExam}
+          onClick={() => setParams({})}>Reusable Questions</button>
+        <button type="button" className={byExam ? 'btn-primary' : 'btn-secondary'} aria-pressed={byExam}
+          onClick={() => { if (!byExam) setParams({ view: 'exam' }); }}>By Exam</button>
+      </nav>
+      {byExam ? <ExamPaperView examId={params.get('examId') || ''}
+        onSelect={examId => setParams(examId ? { view: 'exam', examId } : { view: 'exam' })} /> : <ReusableQuestions />}
+    </div>
+  );
+}
+
+function ReusableQuestions() {
   const [questions, setQuestions] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<string[]>(['Physics', 'Chemistry', 'Mathematics', 'Biology']);
   const [subject, setSubject] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [classNo, setClassNo] = useState('');
+  const [topic, setTopic] = useState('');
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [showImport, setShowImport] = useState(false);
@@ -41,7 +64,7 @@ export default function AdminQuestions() {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({
-      subject, search: search.trim(), bankOnly: 'true', difficulty: difficultyFilter,
+      subject, search: search.trim(), classNo, topic: topic.trim(), bankOnly: 'true', difficulty: difficultyFilter,
       questionType: typeFilter, page: String(page), size: String(size)
     });
     setLoading(true);
@@ -58,9 +81,9 @@ export default function AdminQuestions() {
           if (!controller.signal.aborted) setError(err.message || 'Could not load questions');
         })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }, search ? 250 : 0);
+    }, search || topic ? 250 : 0);
     return () => { controller.abort(); window.clearTimeout(timeout); };
-  }, [subject, search, difficultyFilter, typeFilter, page, size, revision]);
+  }, [subject, search, classNo, topic, difficultyFilter, typeFilter, page, size, revision]);
 
   const handleDelete = async () => {
     if (!target || deleting) return;
@@ -80,16 +103,7 @@ export default function AdminQuestions() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736] tracking-tight leading-tight">
-            Question Bank
-          </h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">
-            {total} bank questions · LaTeX &amp; multi-format supported
-          </p>
-        </div>
-
+      <div className="flex flex-wrap items-center justify-end gap-4">
         <div className="flex items-center gap-2.5">
           <button onClick={() => setShowImport(true)} className="btn-secondary">
             <Upload className="w-3.5 h-3.5 text-[#C89B3C]" />
@@ -121,6 +135,14 @@ export default function AdminQuestions() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Class" value={classNo} onChange={e => { setPage(1); setClassNo(e.target.value); }}
+            className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-semibold">
+            <option value="">All Classes</option>
+            {[5, 6, 7, 8, 9, 10, 11, 12, 13].map(n => <option key={n} value={n}>{classLabel(n)}</option>)}
+          </select>
+          <input type="search" aria-label="Topic or chapter" placeholder="Topic or chapter" value={topic}
+            onChange={e => { setPage(1); setTopic(e.target.value); }}
+            className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs w-36" />
           <select
             aria-label="Question type" value={typeFilter}
             onChange={(e) => { setPage(1); setTypeFilter(e.target.value); }}
@@ -182,7 +204,8 @@ export default function AdminQuestions() {
                   {q.solutionText && <MathText text={q.solutionText} />}
                 </details>
               </td>
-              <td><strong>{q.subject}</strong><div className="mt-1">{q.topic || q.chapter}</div></td>
+              <td><strong>{q.subject}</strong><div className="mt-1">{q.topic || q.chapter}</div>
+                {q.classNo && <div>{classLabel(q.classNo)}</div>}</td>
               <td>{typeLabel(q.questionType)}<div className="mt-1 capitalize">{q.difficulty}</div></td>
               <td className="whitespace-nowrap">+{q.positiveMarks} / -{q.negativeMarks}</td>
               <td><button className="btn-icon hover:text-rose-600" title="Delete question" onClick={() => setTarget(q)}><Trash2 size={16}/></button></td>

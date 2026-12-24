@@ -295,7 +295,7 @@ export function ImportQuestionsModal({ defaultExamId = '', onClose, onImported }
 
   useEffect(() => {
     apiFetch('/admin/exams')
-      .then((res) => setExams(res.exams || []))
+      .then((res) => setExams((res.exams || []).filter((exam: any) => exam.status === 'draft')))
       .catch(() => {});
   }, []);
 

@@ -20,6 +20,7 @@ import { apiFetch } from '../../lib/api';
 import { notify } from '../../components/Toast';
 import { useAuth } from '../../lib/auth';
 import { CompeteEduLogo } from '../../components/CompeteEduLogo';
+import { PlatformFooter } from '../../components/PlatformFooter';
 
 export default function SuperAdminSchools() {
   const { user, logout } = useAuth();
@@ -182,7 +183,7 @@ export default function SuperAdminSchools() {
 
   const handleLogout = () => {
     logout();
-    navigate('/admin/login');
+    navigate('/admin/login', { replace: true });
   };
 
   const filteredSchools = schools.filter((s) => {
@@ -420,9 +421,7 @@ export default function SuperAdminSchools() {
         )}
       </main>
 
-      <footer className="py-4 px-6 text-center text-[11px] text-slate-400">
-        &copy; 2026 CompeteEdu
-      </footer>
+      <PlatformFooter className="py-4 px-6 text-center text-[11px] text-slate-400" />
 
       {/* Create School Modal */}
       {showCreateSchool && (

@@ -1,8 +1,8 @@
 import { usePages } from '../../components/Pagination';
 import { PublishExamDialog } from '../../components/PublishExamDialog';
 import { classLabel } from '../../components/EnrollmentFields';
-import React, { useEffect, useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { Plus, Send, Pause, Play, Award, Trash2, Copy, X, BookPlus, Activity, Search, Upload, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { notify } from '../../components/Toast';
@@ -229,7 +229,7 @@ export default function AdminExams() {
         autoPublishAt: toIsoFromLocalInput(autoPublishAt),
         targetBatches,
         description,
-        sections
+        sections: editingExam && editingExam.status !== 'draft' ? undefined : sections
       };
 
       if (editingExam) {
@@ -286,42 +286,57 @@ export default function AdminExams() {
     loadExams();
   };
 
-  const openManageQuestions = async (exam: any) => {
-    setActiveExam(exam);
-    setSelectedBankIds([]);
-    const [exRes, bankRes] = await Promise.all([
-      apiFetch(`/admin/exams/${exam._id}`),
-      apiFetch('/admin/questions?bankOnly=true')
-    ]);
-    const currentQs = exRes.questions || [];
-    const existingTexts = new Set(currentQs.map((q: any) => String(q.questionText || '').trim()));
-    setExamQuestions(currentQs);
-    setBankQuestions(
-      (bankRes.questions || []).filter(
-        (q: any) => q.examId !== exam._id && !existingTexts.has(String(q.questionText || '').trim())
-      )
-    );
-  };
+  const openManageQuestions = useCallback(async (exam: any) => {
+    try {
+      const [exRes, bankRes] = await Promise.all([
+        apiFetch(`/admin/exams/${exam._id}`),
+        apiFetch('/admin/questions?bankOnly=true')
+      ]);
+      if (exRes.exam.status !== 'draft') {
+        navigate('/admin/questions?view=exam&examId=' + exam._id, { replace: true });
+        return;
+      }
+      const currentQs = exRes.questions || [];
+      const sourceIds = new Set(currentQs.map((q: any) => q.sourceBankQuestionId));
+      const existingCodes = currentQs.map((q: any) => q.questionCode);
+      setSelectedBankIds([]);
+      setExamQuestions(currentQs);
+      setBankQuestions((bankRes.questions || []).filter((q: any) =>
+        !sourceIds.has(q._id) && !existingCodes.some((code: string) =>
+          code.startsWith(q.questionCode + '-' + exRes.exam.examCode + '-') || q.questionCode === code + '-BANK'
+        )
+      ));
+      setActiveExam(exRes.exam);
+    } catch (error: any) {
+      notify.error(error.message || 'Unable to load the exam paper');
+    }
+  }, [navigate]);
 
-  const handleAssignFromBank = async (qId: string) => {
-    if (!activeExam) return;
-    await apiFetch(`/admin/exams/${activeExam._id}/assign-questions`, {
-      method: 'POST',
-      body: JSON.stringify({ questionIds: [qId] })
-    });
-    openManageQuestions(activeExam);
-    loadExams();
-  };
+  const manageId = searchParams.get('manageQuestions');
+  useEffect(() => {
+    if (!manageId || loading) return;
+    setSearchParams({}, { replace: true });
+    const exam = exams.find(ex => ex._id === manageId);
+    if (exam) void openManageQuestions(exam);
+    else notify.error('Exam not found');
+  }, [manageId, loading, exams, setSearchParams, openManageQuestions]);
 
-  const handleAssignSelectedFromBank = async () => {
-    if (!activeExam || !selectedBankIds.length) return;
-    await apiFetch(`/admin/exams/${activeExam._id}/assign-questions`, {
-      method: 'POST',
-      body: JSON.stringify({ questionIds: selectedBankIds })
-    });
-    setSelectedBankIds([]);
-    openManageQuestions(activeExam);
-    loadExams();
+  const [assigning, setAssigning] = useState(false);
+  const assignFromBank = async (questionIds: string[]) => {
+    if (!activeExam || !questionIds.length || assigning) return;
+    setAssigning(true);
+    try {
+      const result = await apiFetch(`/admin/exams/${activeExam._id}/assign-questions`, {
+        method: 'POST', body: JSON.stringify({ questionIds })
+      });
+      notify.success(`Added ${result.assigned}. Skipped ${result.skippedCount} already in this paper.`);
+      await openManageQuestions(activeExam);
+      loadExams();
+    } catch (error: any) {
+      notify.error(error.message || 'Unable to add questions');
+    } finally {
+      setAssigning(false);
+    }
   };
 
   const openLeaderboard = async (exam: any) => {
@@ -357,24 +372,26 @@ export default function AdminExams() {
         primary={ex => {
           const monitor = ['live', 'paused'].includes(ex.status);
           const setup = ['draft', 'published'].includes(ex.status);
+          if (setup) return <Link className="h-8 px-3 rounded-lg bg-[#EEF3FA] hover:bg-blue-100 text-blue-900 font-semibold inline-flex items-center"
+            to={'/admin/questions?view=exam&examId=' + ex._id}>Questions</Link>;
           return (
             <button
               className="h-8 px-3 rounded-lg bg-[#EEF3FA] hover:bg-blue-100 text-blue-900 font-semibold cursor-pointer"
-              onClick={() => monitor ? setMonitorExam(ex) : setup ? openManageQuestions(ex) : openLeaderboard(ex)}
+              onClick={() => monitor ? setMonitorExam(ex) : openLeaderboard(ex)}
             >
-              {monitor ? 'Monitor' : setup ? 'Questions' : 'Results'}
+              {monitor ? 'Monitor' : 'Results'}
             </button>
           );
         }}
         actions={ex => (
           <>
-            <button
-              onClick={() => openManageQuestions(ex)}
+            <Link
+              to={'/admin/questions?view=exam&examId=' + ex._id}
               className="px-3.5 py-2 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-xs font-semibold text-[#0B1736] inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <BookPlus className="w-3.5 h-3.5 text-[#C89B3C]" />
               Questions ({ex.linkedQuestionCount || 0})
-            </button>
+            </Link>
 
             {ex.status === 'draft' && (
               <button
@@ -450,13 +467,13 @@ export default function AdminExams() {
               <Copy className="w-3.5 h-3.5" /> Duplicate
             </button>
 
-            <button
+            {ex.status === 'draft' && <button
               onClick={() => setConfirmAction({ exam: ex, type: 'delete' })}
               className="inline-flex items-center gap-1.5 p-2 rounded-full bg-[#F5F7FB] hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
               title="Delete exam"
             >
               <Trash2 className="w-3.5 h-3.5" /> Delete
-            </button>
+            </button>}
           </>
         )}
       />
@@ -609,7 +626,7 @@ export default function AdminExams() {
               </div>
 
               {/* Dynamic Sections Builder */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <fieldset disabled={!!editingExam && editingExam.status !== 'draft'} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-600">Exam Sections</span>
                   <button type="button" onClick={addSectionRow} className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer">
@@ -665,7 +682,7 @@ export default function AdminExams() {
                     </button>
                   </div>
                 ))}
-              </div>
+              </fieldset>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -673,7 +690,7 @@ export default function AdminExams() {
                 </label>
                 <section className="rounded-xl border border-slate-200 p-4 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong>{classLabel(classNo)} ? {examCategory}</strong>
+                    <strong>{classLabel(classNo)} · {examCategory}</strong>
                     {!locked && matching.length > 0 && <button type="button" className="text-blue-800 font-semibold"
                       onClick={() => setTargetBatches(selected.length === matching.length ? [] : matching.map(b => b.batchName))}>
                       {selected.length === matching.length ? 'Clear selection' : 'Select all matching batches'}
@@ -684,11 +701,11 @@ export default function AdminExams() {
                     {matching.map(b => <label key={b._id} className="flex items-center gap-2 border border-slate-200 rounded-lg p-3 has-checked:bg-blue-50 has-checked:border-blue-400">
                       <input disabled={locked} type="checkbox" checked={targetBatches.includes(b.batchName)} onChange={() => toggleBatch(b.batchName)} />
                       <span className="font-semibold break-words">{b.batchName}</span>
-                      <span className="ml-auto whitespace-nowrap text-slate-600">{b.studentCount} students</span>
+                      <span className="ml-auto whitespace-nowrap text-slate-600">{b.studentCount} {b.studentCount === 1 ? 'student' : 'students'}</span>
                     </label>)}
                   </div>
                   {locked ? <p>Assignments are locked after publication. Duplicate this exam to choose another group.</p>
-                    : selected.length ? <p className="text-blue-900 font-semibold">{selected.length} selected ? {studentCount} eligible students. Review names before publishing.</p>
+                    : selected.length ? <p className="text-blue-900 font-semibold">{selected.length} selected · {studentCount} eligible {studentCount === 1 ? 'student' : 'students'}. Review names before publishing.</p>
                     : <p className="text-amber-800">No students assigned. You can save a draft, but cannot publish without an eligible batch.</p>}
                   {!locked && selected.length !== targetBatches.length && <button type="button" className="text-rose-700" onClick={() => setTargetBatches(selected.map(b => b.batchName))}>Remove outdated batch selections</button>}
                 </section>
@@ -818,7 +835,8 @@ export default function AdminExams() {
                 </div>
                 {selectedBankIds.length > 0 && (
                   <button
-                    onClick={handleAssignSelectedFromBank}
+                    onClick={() => assignFromBank(selectedBankIds)}
+                    disabled={assigning}
                     className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
                   >
                     Add Selected ({selectedBankIds.length})
@@ -895,7 +913,8 @@ export default function AdminExams() {
                             </div>
                           </label>
                           <button
-                            onClick={() => handleAssignFromBank(bq._id)}
+                            onClick={() => assignFromBank([bq._id])}
+                            disabled={assigning}
                             className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
                           >
                             + Add

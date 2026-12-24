@@ -401,7 +401,7 @@ export const QuestionCreatorModal: React.FC<Props> = ({
           {/* Question Text + Live KaTeX Preview */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Question Statement (LaTeX supported between $...$) *
+              Question Statement *
             </label>
             <textarea
               value={questionText}

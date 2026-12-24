@@ -14,7 +14,7 @@ export function Pagination({ total, label, current, size, go, resize, initialSiz
   const offset = (current - 1) * size;
   return (
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 text-xs text-slate-500">
-        <span aria-live="polite">{total ? offset + 1 : 0}–{Math.min(offset + size, total)} of {total} {label}</span>
+        <span aria-live="polite">{total ? offset + 1 : 0}–{Math.min(offset + size, total)} of {total} {total === 1 && label === 'students' ? 'student' : label}</span>
         <label className="flex items-center gap-2 sm:ml-auto">Rows per page
           <select value={size} className={control + ' px-2'} onChange={e => { resize(Number(e.target.value)); }}>
             {(initialSize === 6 ? [5,6,10,25,50] : [5,10,25,50]).map(n => <option key={n}>{n}</option>)}

@@ -31,7 +31,7 @@ export function PublishExamDialog({ examId, onClose, onPublished }: {
   const rows = students.filter(st => [st.name, st.rollNo, st.batchName].some(value => value?.toLowerCase().includes(search.trim().toLowerCase())));
   const pager = usePages(rows, 'students', [search], 5);
   const reason = error || (data && (!data.totalQuestions ? 'Add questions before publishing.' :
-    !students.length ? 'No eligible students. Assign approved students to the selected batches first.' : ''));
+    !students.length ? 'No eligible students. Assign students to the selected batches first.' : ''));
   async function publish() {
     setBusy(true);
     try {

@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+@keyframes login-autofill-detected {
+  from { outline-offset: 0; }
+  to { outline-offset: 0; }
+}
+
+.private-login input:is(:autofill, :-webkit-autofill) {
+  -webkit-text-fill-color: transparent;
+  caret-color: transparent;
+  animation: login-autofill-detected 1ms;
+}
+
 @layer base {
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

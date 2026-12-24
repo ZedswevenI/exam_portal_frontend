@@ -4,7 +4,7 @@ import { Clock, PauseCircle, Info, CheckCircle2, AlertTriangle, ShieldAlert, Loc
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { MathText } from '../../components/MathText';
-import { engageScreenLock, releaseScreenLock, playAlertTone } from '../../lib/examLock';
+import { engageScreenLock, isExamFullscreen, releaseScreenLock } from '../../lib/examLock';
 import { CompeteEduLogo } from '../../components/CompeteEduLogo';
 import { CalculatorModal } from '../../components/CalculatorModal';
 
@@ -28,6 +28,8 @@ export default function ExamPlayer() {
   const [questions, setQuestions] = useState<any[]>([]);
   const [answers, setAnswers] = useState<Record<string, AnswerState>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
   const [timeLeft, setTimeLeft] = useState(10800);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,31 +51,78 @@ export default function ExamPlayer() {
   const [hasAgreedGate, setHasAgreedGate] = useState(false);
   const [gateChecked, setGateChecked] = useState(false);
   const [needsRelock, setNeedsRelock] = useState(false);
-  const lockStartedAtRef = useRef<number | null>(null);
-  const violationCountRef = useRef(0);
-
+  const [fullscreenError, setFullscreenError] = useState('');
+  const [enteringFullscreen, setEnteringFullscreen] = useState(false);
+  const [reportingIncident, setReportingIncident] = useState(false);
+  const [pollWarning, setPollWarning] = useState('');
+  const [canRetryOpen, setCanRetryOpen] = useState(false);
+  const [accessSuspended, setAccessSuspended] = useState('');
+  const [localBackupAvailable, setLocalBackupAvailable] = useState(true);
   const answersRef = useRef(answers);
-  answersRef.current = answers;
   const timeLeftRef = useRef(timeLeft);
-  timeLeftRef.current = timeLeft;
+  const pending = useRef(new Map<string, AnswerState>());
+  const saving = useRef(false);
+  const round = useRef(0);
+  const attemptId = useRef('');
+  const ownsFullscreen = useRef(false);
+  const exiting = useRef(false);
+  const nextAutoSubmit = useRef(0);
+  const lastSave = useRef(0);
+  const incident = useRef<{ type: string; detail: string; eventId: string; proctoringRound: number } | null>(null);
+  const sendingIncident = useRef(false);
+  const polling = useRef(false);
+  const backupKey = user?._id && id ? 'exam_pending_' + user._id + '_' + id : '';
 
-  // Offline / network-drop local backup
-  useEffect(() => {
-    if (!id || Object.keys(answers).length === 0) return;
+  const updateTime = (seconds: number) => {
+    timeLeftRef.current = seconds;
+    setTimeLeft(seconds);
+  };
+
+  const persistPending = () => {
+    if (!backupKey || !attemptId.current) return;
     try {
-      localStorage.setItem(
-        `exam_backup_${id}`,
-        JSON.stringify({ answers, timeLeft: timeLeftRef.current, savedAt: Date.now() })
-      );
+      localStorage.setItem(backupKey, JSON.stringify({
+        attemptId: attemptId.current, timeLeft: timeLeftRef.current,
+        currentIndex: currentIndexRef.current, answers: [...pending.current.values()]
+      }));
     } catch {
-      // ignore quota errors
+      setLocalBackupAvailable(false);
     }
-  }, [id, answers]);
+  };
+
+  const updateAnswer = (answer: AnswerState) => {
+    const next = { ...answersRef.current, [answer.questionId]: answer };
+    answersRef.current = next;
+    setAnswers(next);
+    pending.current.set(answer.questionId, answer);
+    persistPending();
+  };
+
+  const navigateToResult = () => {
+    if (exiting.current) return;
+    exiting.current = true;
+    if (backupKey) {
+      try { localStorage.removeItem(backupKey); } catch { /* storage unavailable */ }
+    }
+    void releaseScreenLock();
+    navigate('/student/analysis/' + id, { replace: true });
+  };
+
+  useEffect(() => {
+    exiting.current = false;
+    return () => {
+      exiting.current = true;
+      if (ownsFullscreen.current) void releaseScreenLock();
+    };
+  }, [id]);
 
   const startExam = (code?: string) => {
     if (!id) return Promise.resolve();
+    setError('');
+    setCanRetryOpen(false);
     return apiFetch(`/student/exams/${id}/start`, {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       body: JSON.stringify(code !== undefined ? { passcode: code } : {})
     })
       .then((res) => {
@@ -81,10 +130,13 @@ export default function ExamPlayer() {
         setPasscodeError('');
         setExam(res.exam);
         setQuestions(res.questions || []);
-        setTimeLeft(res.attempt?.timeRemainingSeconds ?? (res.exam.durationMinutes || 180) * 60);
+        const seconds = res.attempt?.timeRemainingSeconds ?? (res.exam.durationMinutes || 180) * 60;
+        updateTime(seconds);
+        round.current = res.attempt?.proctoringRound || 0;
+        attemptId.current = res.attempt?.attemptId || '';
         const initViolations = res.attempt?.violationCount || 0;
         setViolationCount(initViolations);
-        violationCountRef.current = initViolations;
+
 
         const map: Record<string, AnswerState> = {};
         (res.questions || []).forEach((q: any, idx: number) => {
@@ -100,6 +152,25 @@ export default function ExamPlayer() {
             timeSpentSeconds: existing?.timeSpentSeconds || 0
           };
         });
+        if (backupKey) {
+          try {
+            const raw = localStorage.getItem(backupKey);
+            const backup = raw ? JSON.parse(raw) : null;
+            if (backup?.attemptId === attemptId.current && Array.isArray(backup.answers)) {
+              for (const answer of backup.answers) {
+                if (!map[answer.questionId]) continue;
+                map[answer.questionId] = answer;
+                pending.current.set(answer.questionId, answer);
+              }
+              if (Number.isFinite(backup.timeLeft)) updateTime(Math.min(seconds, Math.max(0, backup.timeLeft)));
+              if (Number.isInteger(backup.currentIndex) && res.questions?.[backup.currentIndex]) {
+                currentIndexRef.current = backup.currentIndex;
+                setCurrentIndex(backup.currentIndex);
+              }
+            }
+          } catch { /* continue with the server copy */ }
+        }
+        answersRef.current = map;
         setAnswers(map);
       })
       .catch((err) => {
@@ -110,7 +181,10 @@ export default function ExamPlayer() {
         } else if (err.data?.requiresPasscode) {
           setRequiresPasscode(true);
           setPasscodeError(code !== undefined ? err.message || 'Incorrect exam passcode.' : '');
+        } else if (err.data?.alreadySubmitted) {
+          navigateToResult();
         } else {
+          setCanRetryOpen(!err.status || err.status >= 500);
           setError(err.message || 'Unable to start exam');
         }
       });
@@ -121,325 +195,346 @@ export default function ExamPlayer() {
     startExam().finally(() => setLoading(false));
   }, [id]);
 
-  // Periodic 10s heartbeat to detect admin pause / disable / remove / force-submit
-  useEffect(() => {
-    if (loading || error || submitting || isStudentLocked || isPausedByAdmin || !hasAgreedGate || !questions.length) return;
-    const hb = setInterval(() => {
-      const curQ = questions[currentIndex];
-      if (curQ && answersRef.current[curQ._id]) {
-        syncQuestionToServer(answersRef.current[curQ._id]);
-      }
-    }, 10000);
-    return () => clearInterval(hb);
-  }, [loading, error, isPausedByAdmin, isStudentLocked, submitting, hasAgreedGate, questions, currentIndex]);
+  const active = !loading && !error && !accessSuspended && hasAgreedGate && !isPausedByAdmin &&
+    !isStudentLocked && !needsRelock && !reportingIncident && questions.length > 0;
 
-  // Proctoring & Screen Lock enforcement (mirrors suguna_exam_web ExamLockService)
-  useEffect(() => {
-    if (loading || error || isPausedByAdmin || !hasAgreedGate || !questions.length || !id) return;
+  const handleStateError = (err: any) => {
+    if (err.data?.studentLocked) setIsStudentLocked(true);
+    else if (err.status === 423 || err.data?.paused) setIsPausedByAdmin(true);
+    else if (err.data?.ended || err.data?.forceSubmitted) navigateToResult();
+    else if ([401, 403, 404].includes(err.status)) setAccessSuspended(err.message || 'Exam access is unavailable.');
+    else return false;
+    return true;
+  };
 
-    const isInGrace = () => lockStartedAtRef.current !== null && Date.now() - lockStartedAtRef.current < 2500;
-
-    const recordViolation = (type: string, detail: string) => {
-      playAlertTone();
-      const nextCount = violationCountRef.current + 1;
-      violationCountRef.current = nextCount;
-      setViolationCount(nextCount);
-
-      apiFetch(`/student/exams/${id}/violation`, {
-        method: 'POST',
-        body: JSON.stringify({ type, detail })
-      })
-        .then((res) => {
-          if (typeof res?.violationCount === 'number') {
-            violationCountRef.current = res.violationCount;
-            setViolationCount(res.violationCount);
-          }
-          if (res?.locked) {
-            setNeedsRelock(false);
-            setIsStudentLocked(true);
-          }
-        })
-        .catch(() => {});
-
-      const isTabOrBlur = type === 'tab_switch' || type === 'window_blur';
-      if (isTabOrBlur || nextCount >= 2) {
-        setNeedsRelock(false);
-        setIsStudentLocked(true);
-        setViolationWarning(
-          isTabOrBlur
-            ? `Exam locked: ${detail}. Reported to invigilator for review.`
-            : 'Exam locked on 2nd screen-lock violation. Waiting for Administrator to resume.'
-        );
-        return;
-      }
-
-      setViolationWarning(
-        `Warning #1: ${detail}. Next violation or any tab switch will lock your exam.`
-      );
-    };
-
-    const onVisibilityChange = () => {
-      if (document.hidden && !isInGrace()) {
-        recordViolation('tab_switch', 'Switched browser tab or minimized window');
-      }
-    };
-
-    const onWindowBlur = () => {
-      if (!isInGrace()) {
-        recordViolation('window_blur', 'Left exam window focus');
-      }
-    };
-
-    const onFullscreenChange = () => {
-      if (!document.fullscreenElement && !isInGrace()) {
-        setNeedsRelock(true);
-        recordViolation('fullscreen_exit', 'Exited fullscreen / screen lock');
-      } else if (document.fullscreenElement) {
-        setNeedsRelock(false);
-      }
-    };
-
-    const onCopyPaste = (e: ClipboardEvent) => {
-      e.preventDefault();
-      recordViolation('copy_paste', `Attempted ${e.type} during examination`);
-    };
-
-    const onContextMenu = (e: MouseEvent) => e.preventDefault();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === 'F12' ||
-        (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase())) ||
-        (e.ctrlKey && ['U', 'S'].includes(e.key.toUpperCase()))
-      ) {
-        e.preventDefault();
-      }
-    };
-
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('blur', onWindowBlur);
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-    document.addEventListener('copy', onCopyPaste);
-    document.addEventListener('paste', onCopyPaste);
-    document.addEventListener('contextmenu', onContextMenu);
-    document.addEventListener('keydown', onKeyDown);
-
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('blur', onWindowBlur);
-      document.removeEventListener('fullscreenchange', onFullscreenChange);
-      document.removeEventListener('copy', onCopyPaste);
-      document.removeEventListener('paste', onCopyPaste);
-      document.removeEventListener('contextmenu', onContextMenu);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [loading, error, isPausedByAdmin, hasAgreedGate, questions.length, id]);
-
-  // Poll every 4s while locked so student resumes automatically when Admin clicks Resume
-  useEffect(() => {
-    if ((!isStudentLocked && !isPausedByAdmin) || !id) return;
-    const poll = setInterval(() => {
-      apiFetch(`/student/exams/${id}/status`)
-        .then((res) => {
-          if (['submitted', 'evaluated'].includes(res?.attemptStatus)) {
-            navigate('/student/analysis/' + id, { replace: true });
-          } else if (res?.examStatus === 'live' && (!res.attemptStatus || res.attemptStatus === 'in_progress')) {
-            setIsPausedByAdmin(false);
-            setIsStudentLocked(false);
-            setViolationWarning('');
-            if (!questions.length || isStudentLocked) startExam();
-          }
-        })
-        .catch(() => {});
-    }, 4000);
-    return () => clearInterval(poll);
-  }, [isStudentLocked, isPausedByAdmin, id, questions.length]);
-
-  // Timer & per-question time tracking
-  useEffect(() => {
-    if (loading || error || submitting || isPausedByAdmin || isStudentLocked || !hasAgreedGate || !questions.length) return;
-    const timer = setInterval(() => {
-      if (timeLeftRef.current <= 1) {
-        clearInterval(timer);
-        timeLeftRef.current = 0;
-        setTimeLeft(0);
-        handleSubmitExam();
-        return;
-      }
-      setTimeLeft(prev => prev - 1);
-      const currentQ = questions[currentIndex];
-      if (currentQ) {
-        setAnswers((prev) => {
-          const cur = prev[currentQ._id];
-          if (!cur) return prev;
-          return {
-            ...prev,
-            [currentQ._id]: { ...cur, visited: true, timeSpentSeconds: cur.timeSpentSeconds + 1 }
-          };
-        });
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [loading, error, isPausedByAdmin, isStudentLocked, submitting, hasAgreedGate, questions, currentIndex]);
-
-  const syncQuestionToServer = async (qState: AnswerState) => {
-    if (!id) return;
+  const flushAnswers = async (heartbeat = false) => {
+    if (!id || !active || saving.current || submittingRef.current || !isExamFullscreen()) return;
+    saving.current = true;
+    const batch = [...pending.current.values()];
+    const writes = batch.length ? batch : heartbeat ? [undefined] : [];
     try {
-      await apiFetch(`/student/exams/${id}/answer`, {
-        method: 'POST',
-        body: JSON.stringify({
-          ...qState,
-          timeRemainingSeconds: timeLeftRef.current
-        })
-      });
-      setSaveWarning('');
+      for (const answer of writes) {
+        if (submittingRef.current || exiting.current) break;
+        await apiFetch('/student/exams/' + id + '/answer', {
+          method: 'POST', signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({ ...answer, proctoringRound: round.current, timeRemainingSeconds: timeLeftRef.current })
+        });
+        lastSave.current = Date.now();
+        if (answer && pending.current.get(answer.questionId) === answer) pending.current.delete(answer.questionId);
+      }
+      persistPending();
+      if (writes.length) setSaveWarning('');
     } catch (err: any) {
-      if (err.data?.studentLocked) {
-        setIsStudentLocked(true);
-      } else if (err.status === 423 || err.data?.paused) {
-        setIsPausedByAdmin(true);
-      } else if (err.status === 409 || err.data?.ended || err.data?.forceSubmitted) {
-        navigate(`/student/analysis/${id}`);
-      } else if (err.status === 403 || err.data?.disabledForStudent || err.data?.removed) {
-        setError(err.message || 'Access revoked by Administrator');
+      if (!handleStateError(err) && !err.data?.staleRound) {
+        setSaveWarning(!err.status || err.status >= 500
+          ? 'Answer sync interrupted. Your changes will retry automatically.'
+          : 'Could not save an answer. Keep this page open and retry.');
+      }
+      persistPending();
+    } finally {
+      saving.current = false;
+    }
+  };
+
+  const sendIncident = async () => {
+    const current = incident.current;
+    if (!id || !current || sendingIncident.current) return;
+    sendingIncident.current = true;
+    try {
+      const result = await apiFetch('/student/exams/' + id + '/violation', {
+        method: 'POST', body: JSON.stringify(current), signal: AbortSignal.timeout(8000)
+      });
+      incident.current = null;
+      setReportingIncident(false);
+      setPollWarning('');
+      if (result.proctoringRound === round.current) {
+        setViolationCount(result.violationCount || 0);
+        if (result.locked) setIsStudentLocked(true);
+        else if (result.ok) setViolationWarning(current.detail + '. This event was logged.');
+      }
+    } catch (err: any) {
+      if (handleStateError(err)) {
+        incident.current = null;
+        setReportingIncident(false);
       } else {
-        setSaveWarning('Connection interrupted. Keep this tab open until your answers sync.');
+        setPollWarning('Waiting for the exam server. This event will retry automatically.');
+      }
+    } finally {
+      sendingIncident.current = false;
+    }
+  };
+
+  const recordIncident = (type: string, detail: string) => {
+    if (incident.current || exiting.current || submittingRef.current) return;
+    incident.current = { type, detail, eventId: crypto.randomUUID(), proctoringRound: round.current };
+    setReportingIncident(true);
+    persistPending();
+    void sendIncident();
+  };
+
+  const handlers = useRef({ recordIncident, flushAnswers, sendIncident, pollStatus: async () => {} });
+  handlers.current = {
+    recordIncident, flushAnswers, sendIncident,
+    pollStatus: async () => {
+      if (!id || exiting.current) return;
+      try {
+        const state = await apiFetch('/student/exams/' + id + '/status', { signal: AbortSignal.timeout(7000) });
+        if (exiting.current || state.proctoringRound < round.current) return;
+        if (['submitted', 'evaluated'].includes(state.attemptStatus) ||
+            ['ended', 'result_published'].includes(state.examStatus)) {
+          navigateToResult();
+          return;
+        }
+        setPollWarning(incident.current ? 'Waiting for the exam server to confirm the event.' : '');
+        setAccessSuspended('');
+        const locked = state.attemptStatus === 'paused';
+        const paused = state.examStatus === 'paused';
+        if (state.examStatus !== 'live' && !paused) {
+          setIsPausedByAdmin(true);
+          return;
+        }
+        const resumed = !locked && !paused && (isStudentLocked || isPausedByAdmin);
+        const changedRound = state.proctoringRound !== round.current;
+        round.current = state.proctoringRound;
+        setViolationCount(state.violationCount || 0);
+        setIsStudentLocked(locked);
+        setIsPausedByAdmin(paused);
+        if (resumed || changedRound) {
+          setViolationWarning('');
+          if (hasAgreedGate) setNeedsRelock(!isExamFullscreen());
+          if (!questions.length && resumed) await startExam();
+          if (Number.isFinite(state.timeRemainingSeconds) && questions.length) {
+            updateTime(Math.min(timeLeftRef.current, state.timeRemainingSeconds));
+          }
+        }
+      } catch (err: any) {
+        if (!handleStateError(err)) setPollWarning('Cannot check exam status. Retrying automatically.');
       }
     }
   };
 
-  const handleSelectOption = (q: any, key: string) => {
-    setAnswers((prev) => {
-      const cur = prev[q._id];
-      let nextSelected: string[];
-      if (q.questionType === 'mcq_multi') {
-        nextSelected = cur.selectedOptions.includes(key)
-          ? cur.selectedOptions.filter((k) => k !== key)
-          : [...cur.selectedOptions, key];
-      } else {
-        nextSelected = [key];
+  useEffect(() => {
+    if (loading || error || requiresPasscode || (!exam && !isPausedByAdmin && !isStudentLocked)) return;
+    const poll = async () => {
+      if (polling.current || exiting.current) return;
+      polling.current = true;
+      try {
+        if (incident.current) await handlers.current.sendIncident();
+        await handlers.current.pollStatus();
+      } finally {
+        polling.current = false;
       }
-      const updated = { ...cur, selectedOptions: nextSelected, visited: true };
-      return { ...prev, [q._id]: updated };
-    });
-  };
-
-  const handleNumericChange = (q: any, val: string) => {
-    let cleaned = val;
-    if (q.questionType === 'integer') {
-      cleaned = val.replace(/(?!^-)[^0-9]/g, '');
-    } else if (q.questionType === 'numeric') {
-      cleaned = val.replace(/(?!^-)[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
-    }
-    setAnswers((prev) => {
-      const cur = prev[q._id];
-      return { ...prev, [q._id]: { ...cur, numericValue: cleaned, visited: true } };
-    });
-  };
-
-  const goToIndex = (idx: number) => {
-    if (idx < 0 || idx >= questions.length) return;
-    const curQ = questions[currentIndex];
-    if (curQ && answersRef.current[curQ._id]) {
-      syncQuestionToServer(answersRef.current[curQ._id]);
-    }
-    const nextQ = questions[idx];
-    setAnswers((prev) => ({
-      ...prev,
-      [nextQ._id]: { ...prev[nextQ._id], visited: true }
-    }));
-    setCurrentIndex(idx);
-  };
-
-  const handleClearResponse = () => {
-    const q = questions[currentIndex];
-    if (!q) return;
-    const updated: AnswerState = {
-      ...answers[q._id],
-      selectedOptions: [],
-      numericValue: '',
-      markedForReview: false
     };
-    setAnswers((prev) => ({ ...prev, [q._id]: updated }));
-    syncQuestionToServer(updated);
-  };
+    const interval = window.setInterval(poll, 2500);
+    window.addEventListener('online', poll);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('online', poll);
+    };
+  }, [loading, error, requiresPasscode, exam, isPausedByAdmin, isStudentLocked]);
 
-  const handleMarkAndNext = () => {
-    const q = questions[currentIndex];
-    if (!q) return;
-    const updated: AnswerState = { ...answers[q._id], markedForReview: true, visited: true };
-    setAnswers((prev) => ({ ...prev, [q._id]: updated }));
-    syncQuestionToServer(updated);
-    if (currentIndex + 1 < questions.length) {
-      goToIndex(currentIndex + 1);
-    }
-  };
+  useEffect(() => {
+    if (!active) return;
+    const flush = () => { void handlers.current.flushAnswers(Date.now() - lastSave.current >= 8000); };
+    flush();
+    const interval = window.setInterval(flush, 1800);
+    window.addEventListener('online', flush);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('online', flush);
+    };
+  }, [active]);
 
-  const handleSaveAndNext = () => {
-    const q = questions[currentIndex];
-    if (!q) return;
-    const updated: AnswerState = { ...answers[q._id], markedForReview: false, visited: true };
-    setAnswers((prev) => ({ ...prev, [q._id]: updated }));
-    syncQuestionToServer(updated);
-    if (currentIndex + 1 < questions.length) {
-      goToIndex(currentIndex + 1);
-    }
-  };
+  useEffect(() => {
+    if (!hasAgreedGate || !id) return;
+    let blurTimer: number | undefined;
+    let incidentAt = 0;
+    const cancelBlur = () => window.clearTimeout(blurTimer);
+    const report = (type: string, detail: string) => {
+      if (!active || Date.now() - incidentAt < 800) return;
+      incidentAt = Date.now();
+      handlers.current.recordIncident(type, detail);
+    };
+    const onVisibility = () => {
+      cancelBlur();
+      if (document.hidden) {
+        if (!isExamFullscreen()) setNeedsRelock(true);
+        report('tab_switch', 'Exam tab was hidden');
+      }
+    };
+    const onBlur = () => {
+      cancelBlur();
+      blurTimer = window.setTimeout(() => {
+        if (!document.hasFocus() && !document.hidden) report('window_blur', 'Exam window lost focus');
+      }, 500);
+    };
+    const onFullscreen = () => {
+      cancelBlur();
+      if (isExamFullscreen()) {
+        setNeedsRelock(false);
+        return;
+      }
+      if (submittingRef.current || exiting.current) return;
+      setNeedsRelock(true);
+      report(document.hidden ? 'tab_switch' : 'fullscreen_exit',
+        document.hidden ? 'Exam tab was hidden' : 'Fullscreen exited');
+    };
+    const onClipboard = (event: ClipboardEvent) => {
+      if (!active) return;
+      event.preventDefault();
+      report('copy_paste', 'Clipboard action blocked');
+    };
+    const onContextMenu = (event: MouseEvent) => { if (active) event.preventDefault(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', cancelBlur);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    document.addEventListener('webkitfullscreenchange', onFullscreen);
+    document.addEventListener('copy', onClipboard);
+    document.addEventListener('paste', onClipboard);
+    document.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      cancelBlur();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', cancelBlur);
+      document.removeEventListener('fullscreenchange', onFullscreen);
+      document.removeEventListener('webkitfullscreenchange', onFullscreen);
+      document.removeEventListener('copy', onClipboard);
+      document.removeEventListener('paste', onClipboard);
+      document.removeEventListener('contextmenu', onContextMenu);
+    };
+  }, [active, hasAgreedGate, id]);
 
   const handleSubmitExam = async () => {
-    if (!id || submittingRef.current) return;
+    if (!id || !active || submittingRef.current || !isExamFullscreen()) return;
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await apiFetch(`/student/exams/${id}/submit`, {
-        method: 'POST',
-        body: JSON.stringify({
-          answers: Object.values(answersRef.current),
-          timeRemainingSeconds: timeLeftRef.current
-        })
+      await apiFetch('/student/exams/' + id + '/submit', {
+        method: 'POST', signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({ answers: Object.values(answersRef.current), timeRemainingSeconds: timeLeftRef.current,
+          proctoringRound: round.current })
       });
-      await releaseScreenLock();
-      navigate(`/student/analysis/${id}`);
+      navigateToResult();
     } catch (err: any) {
-      submittingRef.current = false;
-      if (err.status === 409) {
-        navigate('/student/analysis/' + id, { replace: true });
-      } else if (err.status === 423) {
+      if (handleStateError(err)) {
         setShowSubmitConfirm(false);
-        setIsPausedByAdmin(true);
+      } else if (err.status === 409) {
+        await handlers.current.pollStatus();
       } else {
-        setSaveWarning('Submission failed. Check your connection and retry.');
+        setSaveWarning('Submission could not be confirmed. Your answers remain here. Retry when connected.');
         setShowSubmitConfirm(true);
       }
+    } finally {
+      submittingRef.current = false;
       setSubmitting(false);
+      if (!isExamFullscreen() && !exiting.current) setNeedsRelock(true);
     }
   };
 
+  const submitRef = useRef(handleSubmitExam);
+  submitRef.current = handleSubmitExam;
+  useEffect(() => {
+    if (!active || submitting) return;
+    let lastTick = performance.now();
+    const timer = window.setInterval(() => {
+      if (!isExamFullscreen() || submittingRef.current || exiting.current) return;
+      const now = performance.now();
+      const elapsed = Math.floor((now - lastTick) / 1000);
+      if (!elapsed) return;
+      lastTick += elapsed * 1000;
+      const current = questions[currentIndexRef.current];
+      if (current && timeLeftRef.current > 0) {
+        const elapsedInQuestion = Math.min(timeLeftRef.current, elapsed);
+        updateTime(timeLeftRef.current - elapsedInQuestion);
+        const answer = answersRef.current[current._id];
+        if (answer) updateAnswer({ ...answer, visited: true,
+          timeSpentSeconds: answer.timeSpentSeconds + elapsedInQuestion });
+      }
+      if (timeLeftRef.current === 0 && Date.now() >= nextAutoSubmit.current) {
+        nextAutoSubmit.current = Date.now() + 6000;
+        void submitRef.current();
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [active, submitting, questions]);
+
+  const handleSelectOption = (q: any, key: string) => {
+    const answer = answersRef.current[q._id];
+    if (!active || !answer) return;
+    const selectedOptions = q.questionType !== 'mcq_multi' ? [key] : answer.selectedOptions.includes(key)
+      ? answer.selectedOptions.filter(option => option !== key) : [...answer.selectedOptions, key];
+    updateAnswer({ ...answer, selectedOptions, visited: true });
+  };
+
+  const handleNumericChange = (q: any, value: string) => {
+    const answer = answersRef.current[q._id];
+    if (!active || !answer) return;
+    let numericValue = value;
+    if (q.questionType === 'integer') numericValue = value.replace(/(?!^-)[^0-9]/g, '');
+    else if (q.questionType === 'numeric') numericValue = value.replace(/(?!^-)[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+    updateAnswer({ ...answer, numericValue, visited: true });
+  };
+
+  const goToIndex = (idx: number) => {
+    const next = questions[idx];
+    if (!active || !next) return;
+    const answer = answersRef.current[next._id];
+    if (!answer.visited) updateAnswer({ ...answer, visited: true });
+    currentIndexRef.current = idx;
+    setCurrentIndex(idx);
+    persistPending();
+    void flushAnswers();
+  };
+
+  const handleClearResponse = () => {
+    const answer = answersRef.current[questions[currentIndex]?._id];
+    if (!active || !answer) return;
+    updateAnswer({ ...answer, selectedOptions: [], numericValue: '', markedForReview: false });
+    void flushAnswers();
+  };
+
+  const saveAndNext = (markedForReview: boolean) => {
+    const answer = answersRef.current[questions[currentIndex]?._id];
+    if (!active || !answer) return;
+    updateAnswer({ ...answer, markedForReview, visited: true });
+    if (currentIndex + 1 < questions.length) goToIndex(currentIndex + 1);
+    else void flushAnswers();
+  };
+  const handleMarkAndNext = () => saveAndNext(true);
+  const handleSaveAndNext = () => saveAndNext(false);
+
   const handleEnterExamWithLock = async () => {
-    lockStartedAtRef.current = Date.now();
-    await engageScreenLock();
+    if (enteringFullscreen || reportingIncident) return;
+    setEnteringFullscreen(true);
+    setFullscreenError('');
+    const engaged = await engageScreenLock();
+    setEnteringFullscreen(false);
+    if (!engaged || !isExamFullscreen()) {
+      setFullscreenError('Fullscreen could not start. Allow fullscreen for this page and try again.');
+      return;
+    }
+    ownsFullscreen.current = true;
+    setNeedsRelock(false);
     setHasAgreedGate(true);
   };
 
   const formatTimer = (sec: number) => {
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = sec % 60;
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    const minutes = Math.floor(sec / 60);
+    return [Math.floor(minutes / 60), minutes % 60, sec % 60].map(value => String(value).padStart(2, '0')).join(':');
   };
 
   const isAnswered = (a?: AnswerState) =>
     Boolean(a && (a.selectedOptions.length > 0 || String(a.numericValue).trim() !== ''));
 
   const toggleMatrixPair = (q: any, leftKey: string, rightKey: string) => {
-    const pair = `${leftKey}-${rightKey}`;
-    setAnswers((prev) => {
-      const cur = prev[q._id];
-      const nextSelected = cur.selectedOptions.includes(pair)
-        ? cur.selectedOptions.filter((p) => p !== pair)
-        : [...cur.selectedOptions, pair];
-      return { ...prev, [q._id]: { ...cur, selectedOptions: nextSelected, visited: true } };
-    });
+    const answer = answersRef.current[q._id];
+    if (!active || !answer) return;
+    const pair = leftKey + '-' + rightKey;
+    const selectedOptions = answer.selectedOptions.includes(pair)
+      ? answer.selectedOptions.filter(option => option !== pair) : [...answer.selectedOptions, pair];
+    updateAnswer({ ...answer, selectedOptions, visited: true });
   };
 
   const getPaletteStyle = (qId: string, isCurrent: boolean) => {
@@ -473,7 +568,7 @@ export default function ExamPlayer() {
     );
   }
 
-  if (isStudentLocked) {
+  if (isStudentLocked && !accessSuspended) {
     return (
       <div className="min-h-screen bg-[#F3F6FB] flex items-center justify-center p-6">
         <div className="glass-modal rounded-[28px] max-w-md w-full p-8 text-center space-y-4">
@@ -482,18 +577,19 @@ export default function ExamPlayer() {
           </div>
           <h2 className="font-display text-xl font-bold text-[#0B1736]">Exam Locked</h2>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Your exam has been locked after <strong>2 screen-lock / tab-switch warnings</strong>. Your answers are safely saved. Please ask your Administrator to click <strong>Resume</strong> in Live Monitor.
+            Ask your administrator to resume your attempt in Live Monitor. After it is unlocked, you can re-enter fullscreen and continue.
           </p>
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#EEF3FA] text-xs font-semibold text-[#0B1736]">
             <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
             Waiting for Administrator to resume...
           </div>
+          {pollWarning && <p role="status" className="text-sm text-amber-800">{pollWarning}</p>}
         </div>
       </div>
     );
   }
 
-  if (isPausedByAdmin) {
+  if (isPausedByAdmin && !accessSuspended) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-amber-200 rounded-2xl p-8 text-center shadow-sm">
@@ -502,8 +598,9 @@ export default function ExamPlayer() {
           </div>
           <h2 className="text-xl font-bold text-slate-900">Examination Paused</h2>
           <p className="text-sm text-slate-600 mt-2">
-            This examination has been paused by the Administrator. Your progress is safely saved. The exam will reopen automatically when your school resumes it.
+            Your school has paused this exam. Keep this tab open. When the exam resumes, you can continue in fullscreen.
           </p>
+          {pollWarning && <p role="status" className="mt-2 text-sm text-amber-800">{pollWarning}</p>}
           <button
             onClick={() => navigate('/student')}
             className="mt-6 w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm cursor-pointer"
@@ -580,6 +677,10 @@ export default function ExamPlayer() {
           <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto mb-3" />
           <h2 className="text-lg font-bold text-slate-900">Cannot open exam</h2>
           <p className="text-sm text-slate-500 mt-1">{error}</p>
+          {canRetryOpen && <button type="button" className="btn-secondary mt-5 mr-2"
+            onClick={() => { setLoading(true); void startExam().finally(() => setLoading(false)); }}>
+            Retry
+          </button>}
           <button
             onClick={() => navigate('/student')}
             className="mt-5 px-5 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold cursor-pointer"
@@ -587,6 +688,33 @@ export default function ExamPlayer() {
             Back to Home
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (accessSuspended || reportingIncident || (hasAgreedGate && needsRelock)) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <section className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-4 shadow-sm">
+          <ShieldAlert className="w-8 h-8 mx-auto text-amber-700" />
+          <h2 className="text-xl font-semibold text-slate-900">
+            {accessSuspended ? 'Exam access interrupted' : reportingIncident ? 'Checking exam status' : 'Resume in fullscreen'}
+          </h2>
+          <p className="text-sm text-slate-600">
+            {accessSuspended || (reportingIncident
+              ? 'Please wait while the exam server confirms that you can continue.'
+              : 'Select the button to restore fullscreen and continue from the same question.')}
+          </p>
+          {(fullscreenError || pollWarning) && <p role="status" className="text-sm text-amber-800">{fullscreenError || pollWarning}</p>}
+          {!accessSuspended && !reportingIncident && (
+            <button type="button" onClick={handleEnterExamWithLock} disabled={enteringFullscreen} className="btn-primary mx-auto">
+              {enteringFullscreen ? 'Entering fullscreen…' : 'Resume in fullscreen'}
+            </button>
+          )}
+          <button type="button" className="block mx-auto text-sm text-slate-600 underline" onClick={() => navigate('/student/tests')}>
+            Back to Mock Exams
+          </button>
+        </section>
       </div>
     );
   }
@@ -634,6 +762,7 @@ export default function ExamPlayer() {
               I have read and understood all instructions. I agree to enter <strong>Fullscreen Screen-Lock</strong> and abide by the examination proctoring rules.
             </span>
           </label>
+          {fullscreenError && <p role="alert" className="text-sm text-amber-800">{fullscreenError}</p>}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button
@@ -645,12 +774,12 @@ export default function ExamPlayer() {
             </button>
             <button
               type="button"
-              disabled={!gateChecked}
+              disabled={!gateChecked || enteringFullscreen}
               onClick={handleEnterExamWithLock}
               className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              Agree & Start Exam (Lock Screen)
+              {enteringFullscreen ? 'Entering fullscreen…' : 'Agree & Start Exam (Lock Screen)'}
             </button>
           </div>
         </div>
@@ -677,7 +806,10 @@ export default function ExamPlayer() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
-      {saveWarning && <div role="alert" className="fixed inset-x-0 bottom-0 z-[100] bg-amber-100 text-amber-950 text-sm px-4 py-3 text-center">{saveWarning}</div>}
+      {(saveWarning || pollWarning) && <div role="status" className="sticky top-0 z-40 bg-amber-100 text-amber-950 text-sm px-4 py-3 text-center">
+        {saveWarning || pollWarning}
+        {saveWarning && !localBackupAvailable && ' Keep this tab open because browser storage is unavailable.'}
+      </div>}
       {/* Top Header */}
       <header className="bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] text-white px-3 sm:px-6 min-h-16 py-2 flex flex-wrap gap-2 items-center justify-between sticky top-0 z-30 shadow-md">
         <div className="flex items-center gap-3">
@@ -774,13 +906,9 @@ export default function ExamPlayer() {
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
-          className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-700 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg shrink-0 cursor-pointer"
-        >
-          Lock Fullscreen {violationCount > 0 ? `(${violationCount} warnings)` : ''}
-        </button>
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 px-3 py-1.5 shrink-0">
+          <Lock className="size-3" /> Fullscreen {violationCount > 0 ? `(${violationCount} logged)` : ''}
+        </span>
       </div>
 
       {violationWarning && (
@@ -817,7 +945,7 @@ export default function ExamPlayer() {
                   : 'Single correct'}{' '}
                 · <span className="text-blue-600 font-semibold">+{currentQ.positiveMarks} correct</span>,{' '}
                 <span className="text-rose-600 font-semibold">−{currentQ.negativeMarks} wrong</span>
-                {currentQ.hasPartialMarking && (
+                {currentQ.hasPartialMarking && ['mcq_multi', 'matrix'].includes(currentQ.questionType) && (
                   <span className="ml-1.5 text-emerald-700 font-semibold">(Partial marking)</span>
                 )}
               </div>
@@ -1131,31 +1259,6 @@ export default function ExamPlayer() {
         </div>
       )}
 
-      {/* Blocking Screen-Lock Re-Entry Overlay (Warning Log Only, No Auto-Submit) */}
-      {needsRelock && (
-        <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-7 text-center shadow-2xl space-y-4">
-            <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-              <ShieldAlert className="w-6 h-6" />
-            </div>
-            <h3 className="text-xl font-bold text-slate-900">Fullscreen Exited</h3>
-            <p className="text-sm text-slate-600">
-              You exited fullscreen mode (<strong>Warning #{violationCount}</strong>). This event has been logged for administrator review. Re-enter fullscreen to continue your exam.
-            </p>
-            <button
-              onClick={async () => {
-                lockStartedAtRef.current = Date.now();
-                await engageScreenLock();
-                setNeedsRelock(false);
-              }}
-              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Lock className="w-4 h-4" />
-              Re-Lock Screen & Continue
-            </button>
-          </div>
-        </div>
-      )}
       {showCalculator && exam?.calculatorType && exam.calculatorType !== 'none' && (
         <CalculatorModal
           mode={exam.calculatorType === 'scientific' ? 'scientific' : 'normal'}

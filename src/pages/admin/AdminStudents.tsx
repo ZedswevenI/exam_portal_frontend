@@ -1,7 +1,7 @@
 import { EnrollmentFields, levels } from '../../components/EnrollmentFields';
 import { usePages } from '../../components/Pagination';
 import React, { useEffect, useState } from 'react';
-import { Check, Plus, Upload, X, Search, Pencil } from 'lucide-react';
+import { Plus, Upload, X, Search, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { notify } from '../../components/Toast';
 import { ImportStudentsModal } from '../../components/ImportStudentsModal';
@@ -9,11 +9,9 @@ import { ImportStudentsModal } from '../../components/ImportStudentsModal';
 export default function AdminStudents() {
   const [students, setStudents] = useState<any[]>([]);
   const [batches, setBatches] = useState<any[]>([]);
-  const [tab, setTab] = useState<'pending' | 'all'>('all');
   const [search, setSearch] = useState('');
   const [batchFilter, setBatchFilter] = useState('');
   const [classFilter, setClassFilter] = useState('');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [showImport, setShowImport] = useState(false);
@@ -24,7 +22,6 @@ export default function AdminStudents() {
   const [editRollNo, setEditRollNo] = useState('');
   const [editClassLevel, setEditClassLevel] = useState('');
   const [editBatchName, setEditBatchName] = useState('');
-  const [editStatus, setEditStatus] = useState('approved');
   const [editPassword, setEditPassword] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [name, setName] = useState('');
@@ -72,7 +69,6 @@ export default function AdminStudents() {
     setEditTarget(batches.find(b => b.batchName === st.batchName)?.targetExam || st.preparingFor?.[0] || '');
     setEditClassLevel(st.classLevel || '');
     setEditBatchName(st.batchName === 'Unassigned' ? '' : st.batchName || '');
-    setEditStatus(st.approvalStatus || 'approved');
     setEditPassword('');
   };
 
@@ -92,7 +88,6 @@ export default function AdminStudents() {
           previousBatch: editingStudent.batchName,
           preparingFor: editingStudent.preparingFor?.includes(editTarget) ? editingStudent.preparingFor : [editTarget],
           batchName: editBatchName || 'Unassigned',
-          approvalStatus: editStatus,
           password: editPassword || undefined
         })
       });
@@ -109,31 +104,7 @@ export default function AdminStudents() {
     loadStudents();
   }, []);
 
-  const [processing, setProcessing] = useState(false);
-  const decide = async (ids: string[], action: 'approve' | 'reject') => {
-    if (processing || !ids.length) return;
-    setProcessing(true);
-    try {
-      for (const id of ids) {
-        await apiFetch('/admin/students/' + id + '/' + action, { method: 'POST', body: '{}' });
-        setSelectedIds(prev => prev.filter(x => x !== id));
-      }
-    } catch (err: any) {
-      notify.error(err.message || 'Could not update student status');
-    } finally {
-      loadStudents();
-      setProcessing(false);
-    }
-  };
-  const handleBulkDecision = (action: 'approve' | 'reject') =>
-    decide(pager.rows.filter(st => selectedIds.includes(st._id) && st.approvalStatus === 'pending').map(st => st._id), action);
-
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
-
-  const pendingCount = students.filter((s) => s.approvalStatus === 'pending').length;
-  const visible = (tab === 'pending' ? students.filter((s) => s.approvalStatus === 'pending') : students)
+  const visible = students
     .filter((s) => !batchFilter || (s.batchName || 'Unassigned') === batchFilter)
     .filter((s) => !classFilter || s.classLevel === classFilter)
     .filter(
@@ -145,18 +116,17 @@ export default function AdminStudents() {
         s.rollNo?.toLowerCase().includes(search.toLowerCase())
     );
 
-  const pager = usePages(visible, 'students', [tab, batchFilter, classFilter, search]);
-  useEffect(() => { setSelectedIds([]); }, [pager.current, pager.size, tab, batchFilter, classFilter, search]);
+  const pager = usePages(visible, 'students', [batchFilter, classFilter, search]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736] tracking-tight leading-tight">
-            Students &amp; Approvals
+            Students
           </h1>
           <p className="text-[13px] text-slate-500 mt-0.5">
-            {pendingCount} pending · {students.length} total students
+            {students.length} {students.length === 1 ? 'student' : 'students'}
           </p>
         </div>
 
@@ -172,27 +142,8 @@ export default function AdminStudents() {
         </div>
       </div>
 
-      {/* Segmented Tabs + Pill Filters */}
+      {/* Roster filters */}
       <div className="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-grid grid-cols-2 p-1 rounded-full bg-[#EEF3FA]">
-          <button
-            onClick={() => setTab('all')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              tab === 'all' ? 'bg-[#0B1736] text-white shadow-xs' : 'text-slate-600 hover:text-[#0B1736]'
-            }`}
-          >
-            Roster · {students.length}
-          </button>
-          <button
-            onClick={() => setTab('pending')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              tab === 'pending' ? 'bg-[#0B1736] text-white shadow-xs' : 'text-slate-600 hover:text-[#0B1736]'
-            }`}
-          >
-            Pending · {pendingCount}
-          </button>
-        </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Filter by batch" value={batchFilter}
@@ -230,26 +181,6 @@ export default function AdminStudents() {
 
       {/* Glass Table Panel */}
       <div className="glass-panel rounded-2xl p-6">
-        {selectedIds.length > 0 && (
-          <div className="mb-4 px-4 py-3 rounded-2xl bg-[#EEF3FA] flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#0B1736]">{selectedIds.length} selected</span>
-            <div className="flex gap-2">
-              <button
-                disabled={processing} onClick={() => handleBulkDecision('reject')}
-                className="px-3.5 py-1.5 rounded-full bg-white font-semibold text-slate-700 cursor-pointer"
-              >
-                Reject
-              </button>
-              <button
-                disabled={processing} onClick={() => handleBulkDecision('approve')}
-                className="px-4 py-1.5 rounded-full bg-[#0B1736] text-white font-semibold cursor-pointer"
-              >
-                Approve {selectedIds.length}
-              </button>
-            </div>
-          </div>
-        )}
-
         {loading ? (
           <div className="py-14 text-center text-sm text-slate-500">Loading students...</div>
         ) : visible.length === 0 ? (
@@ -261,31 +192,15 @@ export default function AdminStudents() {
             <table className="w-full min-w-[720px] text-sm text-left">
               <thead>
                 <tr className="border-b border-slate-200/70 text-[11px] text-slate-400 font-semibold uppercase tracking-wider">
-                  {tab === 'pending' && <th className="pb-3 w-8">
-                    <input type="checkbox" aria-label="Select all students on this page"
-                      checked={pager.rows.every(st => selectedIds.includes(st._id))}
-                      onChange={e => setSelectedIds(e.target.checked ? pager.rows.map(st => st._id) : [])} />
-                  </th>}
                   <th className="pb-3">Student</th>
                   <th className="pb-3">Class &amp; Exam</th>
                   <th className="pb-3">Batch</th>
-                  <th className="pb-3">Approval</th>
                   <th className="pb-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100/80 text-xs sm:text-sm">
                 {pager.rows.map((st) => (
                   <tr key={st._id} className="hover:bg-[#EEF3FA]/45 transition">
-                    {tab === 'pending' && (
-                      <td className="py-3.5 pr-2">
-                        <input
-                          type="checkbox"
-                          aria-label={"Select " + st.name}
-                          checked={selectedIds.includes(st._id)}
-                          onChange={() => toggleSelect(st._id)}
-                        />
-                      </td>
-                    )}
                     <td className="py-3.5 pr-3">
                       <div className="flex items-center gap-3">
                         <span className="w-8 h-8 rounded-full bg-[#0B1736] text-[#E5B94E] font-bold text-xs flex items-center justify-center shrink-0">
@@ -307,29 +222,8 @@ export default function AdminStudents() {
                         {st.batchName || 'Unassigned'}
                       </span>
                     </td>
-                    <td className="pr-3 capitalize">
-                      <span className={st.approvalStatus === 'approved' ? 'text-emerald-700' : st.approvalStatus === 'pending' ? 'text-amber-700' : 'text-rose-700'}>
-                        {st.approvalStatus}
-                      </span>
-                    </td>
                     <td className="py-3.5 text-right">
                       <div className="inline-flex items-center justify-end gap-2">
-                        {st.approvalStatus === 'pending' && (
-                          <>
-                            <button
-                              disabled={processing} onClick={() => decide([st._id], 'reject')}
-                              className="px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 cursor-pointer"
-                            >
-                              Reject
-                            </button>
-                            <button
-                              disabled={processing} onClick={() => decide([st._id], 'approve')}
-                              className="px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Check className="w-3 h-3" /> Approve
-                            </button>
-                          </>
-                        )}
                         <button
                           onClick={() => openEditModal(st)}
                           title="Edit student"
@@ -406,19 +300,9 @@ export default function AdminStudents() {
               </button>
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-3.5">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Roll No</label>
-                  <input value={editRollNo} onChange={(e) => setEditRollNo(e.target.value)} className="pill-input w-full px-4 py-2.5 text-sm font-mono-num" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Status</label>
-                  <select value={editStatus} onChange={(e) => setEditStatus(e.target.value)} className="pill-input w-full px-4 py-2.5 text-xs font-semibold">
-                    <option value="approved">Approved (On roster)</option>
-                    <option value="pending">Pending</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Roll No</label>
+                <input value={editRollNo} onChange={(e) => setEditRollNo(e.target.value)} className="pill-input w-full px-4 py-2.5 text-sm font-mono-num" />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">Full Name *</label>

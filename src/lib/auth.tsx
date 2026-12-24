@@ -31,7 +31,6 @@ export interface User {
     tagline?: string;
     logoUrl?: string;
   };
-  approvalStatus?: string;
   adminRole?: string;
   allowedMenus?: string[];
 }

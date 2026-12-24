@@ -10,12 +10,12 @@ import {
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { CompeteEduLogo } from '../../components/CompeteEduLogo';
+import { PlatformFooter } from '../../components/PlatformFooter';
+import { usePrivateLogin } from './usePrivateLogin';
 
 export default function AdminLogin() {
   const [searchParams] = useSearchParams();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPwd, setShowPwd] = useState(false);
+  const login = usePrivateLogin();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [branding, setBranding] = useState<any>(null);
@@ -36,15 +36,20 @@ export default function AdminLogin() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (login.blockAutofill()) {
+      setError('Enter your sign-in details to continue.');
+      return;
+    }
     setError('');
     setLoading(true);
     try {
       const res = await apiFetch('/auth/admin/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ email: login.identifier, password: login.password })
       });
       loginUser(res.token, res.user);
-      navigate(res.user?.role === 'super_admin' ? '/super-admin' : '/admin');
+      login.clear();
+      navigate(res.user?.role === 'super_admin' ? '/super-admin' : '/admin', { replace: true });
     } catch (err: any) {
       setError(err.message || 'Admin login failed');
     } finally {
@@ -109,12 +114,14 @@ export default function AdminLogin() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form ref={login.formRef} autoComplete="off" onSubmit={handleSubmit}
+              onAnimationStart={login.onAutofill} className="private-login space-y-4">
               <div className="relative">
                 <input
                   type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="off"
+                  value={login.identifier}
+                  onChange={login.changeIdentifier}
                   placeholder="Admin Email"
                   aria-label="Admin Email"
                   className="w-full pl-5 pr-11 py-3.5 rounded-full bg-[#EEF3FA] text-sm text-[#0B1736] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3B82F6]/10 transition"
@@ -125,9 +132,10 @@ export default function AdminLogin() {
 
               <div className="relative">
                 <input
-                  type={showPwd ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  type={login.showPassword ? 'text' : 'password'}
+                  autoComplete="off"
+                  value={login.password}
+                  onChange={login.changePassword}
                   placeholder="Password"
                   aria-label="Password"
                   className="w-full pl-5 pr-11 py-3.5 rounded-full bg-[#EEF3FA] text-sm text-[#0B1736] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3B82F6]/10 transition"
@@ -135,11 +143,11 @@ export default function AdminLogin() {
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPwd(!showPwd)}
-                  aria-label={showPwd ? 'Hide password' : 'Show password'}
+                  onClick={() => login.setShowPassword(!login.showPassword)}
+                  aria-label={login.showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0B1736] transition cursor-pointer"
                 >
-                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {login.showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
 
@@ -153,9 +161,7 @@ export default function AdminLogin() {
             </form>
           </div>
 
-          <div className="text-[11px] text-slate-400">
-            &copy; 2026 {brandName}
-          </div>
+          <PlatformFooter className="text-[11px] text-slate-400" />
         </div>
 
         {/* RIGHT PANEL */}
