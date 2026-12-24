@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FileText,
   LogOut,
   Palette,
@@ -201,227 +203,249 @@ export default function SuperAdminSchools() {
 
   const pager = usePages(filteredSchools, 'schools', [searchQuery], 6);
 
-  return (
-    <div
-      className="min-h-screen flex flex-col bg-[#F3F6FB] text-[#0B1736]"
-      style={{
-        backgroundImage:
-          'radial-gradient(at 10% 10%, rgba(59, 130, 246, 0.08) 0px, transparent 50%), radial-gradient(at 90% 90%, rgba(200, 155, 60, 0.07) 0px, transparent 50%)'
-      }}
-    >
-      {/* Floating Frosted Oxford Sapphire Header */}
-      <div className="sticky top-0 z-30 px-4 sm:px-6 pt-4">
-        <header className="max-w-6xl mx-auto rounded-full bg-[#0B1736]/95 backdrop-blur-2xl text-white border border-white/15 shadow-[0_18px_48px_-16px_rgba(11,23,54,0.35)] px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-0.5 rounded-full bg-gradient-to-br from-[#E5B94E]/80 to-[#C89B3C]/20">
-              <CompeteEduLogo size={34} className="rounded-full" />
-            </div>
-            <div className="flex items-center gap-2.5">
-              <span className="font-display font-bold text-sm sm:text-base tracking-tight text-white">
-                CompeteEdu
-              </span>
-              <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E5B94E]/15 text-[#E5B94E] border border-[#E5B94E]/30">
-                Super Admin
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2.5 px-3 py-1 rounded-full bg-white/[0.07] border border-white/10">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span className="text-xs font-medium text-slate-200">{user?.email}</span>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/10 hover:bg-rose-500/20 text-xs font-semibold text-slate-100 hover:text-rose-200 transition cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign out
-            </button>
-          </div>
-        </header>
+  const [profileOpen, setProfileOpen] = useState(false);
+  const name = user?.name?.trim() || 'Super Admin';
+  const names = name.split(/\s+/);
+  const initials = (names[0][0] + (names.length > 1 ? names[names.length - 1][0] : '')).toUpperCase();
+  const brand = (
+    <div className="flex items-center gap-3 text-left">
+      <CompeteEduLogo size={36} className="rounded-lg" alt="" />
+      <div>
+        <div className="font-display text-[15px] font-bold leading-5 tracking-tight">CompeteEdu</div>
+        <div className="mt-0.5 text-[11px] leading-4 text-[#C3D1E5]">Super Admin</div>
       </div>
+    </div>
+  );
+  const profile = (
+    <section aria-label="Super admin profile" className="mx-5 flex items-center gap-3 border-b border-white/10 py-5">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-[#E5B94E] text-sm font-bold text-[#0B1736]">
+        {initials}
+      </span>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <div className="font-display text-[15px] font-bold leading-5 tracking-tight">{name}</div>
+        <div className="mt-0.5 text-xs text-slate-300">{user?.email}</div>
+      </div>
+    </section>
+  );
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-7">
-        {/* Editorial Title & Controls */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-serif-display text-3xl sm:text-[34px] font-semibold text-[#0B1736] tracking-tight leading-tight">
-              Schools &amp; Provisioning
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Manage partner institutions, branding, and administrator access.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search schools..."
-                className="pl-9 pr-4 py-2.5 rounded-full bg-white/85 backdrop-blur-md border border-white/90 text-xs text-[#0B1736] placeholder:text-slate-400 w-48 sm:w-56 shadow-2xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1736]/10 transition"
-              />
-            </div>
-
-            <button
-              onClick={() => setShowCreateSchool(true)}
-              className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] hover:brightness-110 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-lg shadow-[#0B1736]/20 transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-[#E5B94E]" />
-              Create School
+  return (
+    <div className="min-h-screen flex bg-[#F3F6FB] text-[#0B1736]">
+      <aside className="hidden md:flex sticky top-0 h-dvh w-64 flex-col justify-between shrink-0 overflow-y-auto border-r border-white/10 bg-[#0B1736] text-white">
+        <div>
+          <div className="flex min-h-16 items-center border-b border-white/10 px-5 py-3">{brand}</div>
+          {profile}
+          <nav aria-label="Super admin navigation" className="px-3.5 py-5">
+            <div className="px-3 mb-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Workspace</div>
+            <a href="#schools" aria-current="page" className="h-10 flex items-center gap-3 px-3.5 rounded-xl text-[13px] font-semibold bg-white text-[#0B1736] shadow-sm">
+              <Building2 className="size-4 text-[#C89B3C]" /> Schools
+            </a>
+          </nav>
+        </div>
+        <div className="p-3.5 border-t border-white/10">
+          <button onClick={handleLogout} className="w-full h-9 flex items-center justify-center gap-2 rounded-xl text-xs font-semibold text-rose-200 hover:bg-rose-500/15 cursor-pointer">
+            <LogOut size={14} /> Sign out
+          </button>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="hidden md:flex sticky top-0 z-20 h-16 px-8 bg-white/80 backdrop-blur-xl border-b border-slate-200/70 items-center gap-2 text-xs font-medium text-slate-500">
+          CompeteEdu <ChevronRight className="size-3.5 text-slate-400" />
+          <span className="font-semibold text-[#0B1736]">Schools</span>
+        </header>
+        <header className="sticky top-0 z-30 bg-[#0B1736] text-white shadow-sm md:hidden">
+          <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-2">
+            <button type="button" aria-label="Super admin profile" aria-expanded={profileOpen} aria-controls="mobile-profile"
+              onClick={() => setProfileOpen(open => !open)} className="flex items-center gap-2">
+              {brand}
+              <ChevronDown size={16} className={profileOpen ? 'rotate-180' : ''} />
+            </button>
+            <button onClick={handleLogout} className="flex min-h-10 items-center gap-1.5 text-xs font-semibold">
+              <LogOut size={15} /> Sign out
             </button>
           </div>
-        </div>
-
-        {/* Unified Frosted Glass Metrics Bar */}
-        <div className="rounded-[26px] bg-white/80 backdrop-blur-xl border border-white/90 shadow-[0_14px_40px_-16px_rgba(11,23,54,0.09)] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
-          {[
-            { label: 'Total Schools', val: overview.schoolCount, icon: Building2, iconCls: 'bg-[#EEF3FA] text-[#0B1736]' },
-            { label: 'School Admins', val: overview.adminCount, icon: ShieldCheck, iconCls: 'bg-indigo-50 text-indigo-700' },
-            { label: 'Total Students', val: overview.studentCount, icon: Users, iconCls: 'bg-emerald-50 text-emerald-700' },
-            { label: 'Total Exams', val: overview.examCount, icon: FileText, iconCls: 'bg-amber-50 text-[#9A7222]' }
-          ].map((st) => (
-            <div key={st.label} className="p-5 sm:p-6 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-medium text-slate-500">{st.label}</div>
-                <div className="font-mono-num text-2xl sm:text-[28px] font-bold text-[#0B1736] mt-1">
-                  {st.val}
-                </div>
-              </div>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${st.iconCls}`}>
-                <st.icon className="w-4 h-4" />
-              </div>
+          <div id="mobile-profile" hidden={!profileOpen}>{profile}</div>
+        </header>
+        <main id="schools" className="scroll-mt-16 flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+          {/* Editorial Title & Controls */}
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="font-serif-display text-[26px] font-semibold text-[#0B1736] tracking-tight leading-tight">
+                Schools &amp; Provisioning
+              </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                Manage partner institutions, branding, and administrator access.
+              </p>
             </div>
-          ))}
-        </div>
 
-        {/* Schools Grid */}
-        {loading ? (
-          <div className="py-16 text-center text-sm text-slate-500">Loading schools...</div>
-        ) : !filteredSchools.length ? (
-          <p className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500">
-            {schools.length ? 'No schools match your search.' : 'No schools have been added yet.'}
-          </p>
-        ) : (
-          <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {pager.rows.map((s) => (
-              <div
-                key={s._id}
-                className="rounded-[28px] bg-white/85 backdrop-blur-xl border border-white/95 p-6 sm:p-7 shadow-[0_18px_44px_-18px_rgba(11,23,54,0.1)] hover:bg-white transition space-y-5"
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search schools..."
+                  className="pl-9 pr-4 py-2.5 rounded-full bg-white/85 backdrop-blur-md border border-white/90 text-xs text-[#0B1736] placeholder:text-slate-400 w-48 sm:w-56 shadow-2xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1736]/10 transition"
+                />
+              </div>
+
+              <button
+                onClick={() => setShowCreateSchool(true)}
+                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B1736] via-[#152A62] to-[#1E3A8A] hover:brightness-110 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-lg shadow-[#0B1736]/20 transition cursor-pointer"
               >
-                {/* School Identity Header */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    <CompeteEduLogo
-                      size={48}
-                      logoUrl={s.logoUrl}
-                      alt={s.displayName || s.schoolName}
-                      className="rounded-2xl border border-slate-200/80 shadow-2xs"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF3FA] text-[#0B1736]">
-                          {s.schoolCode}
-                        </span>
-                        <button
-                          onClick={() => toggleSchoolStatus(s)}
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full transition cursor-pointer ${
-                            s.isActive
-                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                              : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                          }`}
-                        >
-                          {s.isActive ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                          {s.isActive ? 'Active' : 'Inactive'}
-                        </button>
-                      </div>
-                      <h2 className="font-serif-display text-xl font-semibold text-[#0B1736] mt-1.5 truncate">
-                        {s.displayName || s.schoolName}
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5 truncate">
-                        {[s.tagline, [s.city, s.state].filter(Boolean).join(', '), s.contactEmail]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    </div>
-                  </div>
+                <Plus className="w-4 h-4 text-[#E5B94E]" />
+                Create School
+              </button>
+            </div>
+          </div>
 
-                  <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
-                    <button
-                      onClick={() => openBrandingModal(s)}
-                      className="px-3.5 py-1.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-[#0B1736] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                      <Palette className="w-3.5 h-3.5 text-[#C89B3C]" />
-                      Branding
-                    </button>
-                    <button
-                      onClick={() => setAddAdminSchool(s)}
-                      className="px-3.5 py-1.5 rounded-full bg-[#0B1736] hover:bg-[#152A62] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                      <UserPlus className="w-3.5 h-3.5 text-[#E5B94E]" />
-                      Add Admin
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline Stats Pill Row */}
-                <div className="grid grid-cols-3 gap-2.5 bg-[#F4F7FC] rounded-2xl p-3 text-center">
-                  <div>
-                    <div className="text-[11px] font-medium text-slate-500">Admins</div>
-                    <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.adminCount}</div>
-                  </div>
-                  <div className="border-x border-slate-200/70">
-                    <div className="text-[11px] font-medium text-slate-500">Students</div>
-                    <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.studentCount}</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-medium text-slate-500">Exams</div>
-                    <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.examCount}</div>
-                  </div>
-                </div>
-
-                {/* School Admin Logins */}
+          {/* Unified Frosted Glass Metrics Bar */}
+          <div className="rounded-[26px] bg-white/80 backdrop-blur-xl border border-white/90 shadow-[0_14px_40px_-16px_rgba(11,23,54,0.09)] grid grid-cols-2 min-[1140px]:grid-cols-4 divide-y min-[1140px]:divide-y-0 min-[1140px]:divide-x divide-slate-200/70">
+            {[
+              { label: 'Total Schools', val: overview.schoolCount, icon: Building2, iconCls: 'bg-[#EEF3FA] text-[#0B1736]' },
+              { label: 'School Admins', val: overview.adminCount, icon: ShieldCheck, iconCls: 'bg-indigo-50 text-indigo-700' },
+              { label: 'Total Students', val: overview.studentCount, icon: Users, iconCls: 'bg-emerald-50 text-emerald-700' },
+              { label: 'Total Exams', val: overview.examCount, icon: FileText, iconCls: 'bg-amber-50 text-[#9A7222]' }
+            ].map((st) => (
+              <div key={st.label} className="p-5 sm:p-6 flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-slate-500 mb-2.5">School Admin Logins</div>
-                  {s.admins?.length ? (
-                    <div className="space-y-2">
-                      {s.admins.map((a: any) => (
-                        <div
-                          key={a._id}
-                          className="flex items-center justify-between gap-2 text-xs bg-[#F8FAFD] rounded-2xl px-3.5 py-2.5"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-7 h-7 rounded-full bg-[#0B1736] text-[#E5B94E] font-bold text-[11px] flex items-center justify-center shrink-0">
-                              {(a.name || 'A').slice(0, 1).toUpperCase()}
-                            </span>
-                            <div className="min-w-0">
-                              <span className="font-semibold text-[#0B1736]">{a.name}</span>
-                              <span className="text-slate-400 ml-2 font-mono-num truncate">{a.email}</span>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-semibold text-[#0B1736] bg-[#EEF3FA] px-2.5 py-1 rounded-full shrink-0">
-                            {a.adminRole || 'School Admin'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-400">No admin login created yet.</p>
-                  )}
+                  <div className="text-xs font-medium text-slate-500">{st.label}</div>
+                  <div className="font-mono-num text-2xl sm:text-[28px] font-bold text-[#0B1736] mt-1">
+                    {st.val}
+                  </div>
+                </div>
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${st.iconCls}`}>
+                  <st.icon className="w-4 h-4" />
                 </div>
               </div>
             ))}
           </div>
-          {pager.controls}
-          </>
-        )}
-      </main>
 
-      <PlatformFooter className="py-4 px-6 text-center text-[11px] text-slate-400" />
+          {/* Schools Grid */}
+          {loading ? (
+            <div className="py-16 text-center text-sm text-slate-500">Loading schools...</div>
+          ) : !filteredSchools.length ? (
+            <p className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500">
+              {schools.length ? 'No schools match your search.' : 'No schools have been added yet.'}
+            </p>
+          ) : (
+            <>
+            <div className="grid grid-cols-1 min-[1140px]:grid-cols-2 gap-6">
+              {pager.rows.map((s) => (
+                <div
+                  key={s._id}
+                  className="rounded-[28px] bg-white/85 backdrop-blur-xl border border-white/95 p-6 sm:p-7 shadow-[0_18px_44px_-18px_rgba(11,23,54,0.1)] hover:bg-white transition space-y-5"
+                >
+                  {/* School Identity Header */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <CompeteEduLogo
+                        size={48}
+                        logoUrl={s.logoUrl}
+                        alt={s.displayName || s.schoolName}
+                        className="rounded-2xl border border-slate-200/80 shadow-2xs"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF3FA] text-[#0B1736]">
+                            {s.schoolCode}
+                          </span>
+                          <button
+                            onClick={() => toggleSchoolStatus(s)}
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full transition cursor-pointer ${
+                              s.isActive
+                                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                            }`}
+                          >
+                            {s.isActive ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                            {s.isActive ? 'Active' : 'Inactive'}
+                          </button>
+                        </div>
+                        <h2 className="font-serif-display text-xl font-semibold text-[#0B1736] mt-1.5 truncate">
+                          {s.displayName || s.schoolName}
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5 truncate">
+                          {[s.tagline, [s.city, s.state].filter(Boolean).join(', '), s.contactEmail]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
+                      <button
+                        onClick={() => openBrandingModal(s)}
+                        className="px-3.5 py-1.5 rounded-full bg-[#F5F7FB] hover:bg-[#EBF0F8] text-[#0B1736] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <Palette className="w-3.5 h-3.5 text-[#C89B3C]" />
+                        Branding
+                      </button>
+                      <button
+                        onClick={() => setAddAdminSchool(s)}
+                        className="px-3.5 py-1.5 rounded-full bg-[#0B1736] hover:bg-[#152A62] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5 text-[#E5B94E]" />
+                        Add Admin
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Inline Stats Pill Row */}
+                  <div className="grid grid-cols-3 gap-2.5 bg-[#F4F7FC] rounded-2xl p-3 text-center">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Admins</div>
+                      <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.adminCount}</div>
+                    </div>
+                    <div className="border-x border-slate-200/70">
+                      <div className="text-[11px] font-medium text-slate-500">Students</div>
+                      <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.studentCount}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Exams</div>
+                      <div className="font-mono-num text-base font-bold text-[#0B1736] mt-0.5">{s.examCount}</div>
+                    </div>
+                  </div>
+
+                  {/* School Admin Logins */}
+                  <div>
+                    <div className="text-xs font-semibold text-slate-500 mb-2.5">School Admin Logins</div>
+                    {s.admins?.length ? (
+                      <div className="space-y-2">
+                        {s.admins.map((a: any) => (
+                          <div
+                            key={a._id}
+                            className="flex items-center justify-between gap-2 text-xs bg-[#F8FAFD] rounded-2xl px-3.5 py-2.5"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-7 h-7 rounded-full bg-[#0B1736] text-[#E5B94E] font-bold text-[11px] flex items-center justify-center shrink-0">
+                                {(a.name || 'A').slice(0, 1).toUpperCase()}
+                              </span>
+                              <div className="min-w-0">
+                                <span className="font-semibold text-[#0B1736]">{a.name}</span>
+                                <span className="text-slate-400 ml-2 font-mono-num truncate">{a.email}</span>
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-semibold text-[#0B1736] bg-[#EEF3FA] px-2.5 py-1 rounded-full shrink-0">
+                              {a.adminRole || 'School Admin'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400">No admin login created yet.</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {pager.controls}
+            </>
+          )}
+        </main>
+
+        <PlatformFooter className="py-4 px-6 text-center text-[11px] text-slate-400" />
+      </div>
 
       {/* Create School Modal */}
       {showCreateSchool && (
