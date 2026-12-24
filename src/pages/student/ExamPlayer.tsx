@@ -46,8 +46,6 @@ export default function ExamPlayer() {
   const [saveWarning, setSaveWarning] = useState('');
   const [textSize, setTextSize] = useState<0 | 1 | 2>(1);
   const [showCalculator, setShowCalculator] = useState(false);
-  const [violationCount, setViolationCount] = useState(0);
-  const [violationWarning, setViolationWarning] = useState('');
   const [hasAgreedGate, setHasAgreedGate] = useState(false);
   const [gateChecked, setGateChecked] = useState(false);
   const [needsRelock, setNeedsRelock] = useState(false);
@@ -67,6 +65,9 @@ export default function ExamPlayer() {
   const ownsFullscreen = useRef(false);
   const exiting = useRef(false);
   const nextAutoSubmit = useRef(0);
+  const dirty = useRef(false);
+  const retryAfter = useRef(0);
+  const failures = useRef(0);
   const lastSave = useRef(0);
   const incident = useRef<{ type: string; detail: string; eventId: string; proctoringRound: number } | null>(null);
   const sendingIncident = useRef(false);
@@ -90,7 +91,8 @@ export default function ExamPlayer() {
     }
   };
 
-  const updateAnswer = (answer: AnswerState) => {
+  const updateAnswer = (answer: AnswerState, timingOnly = false) => {
+    if (!timingOnly) dirty.current = true;
     const next = { ...answersRef.current, [answer.questionId]: answer };
     answersRef.current = next;
     setAnswers(next);
@@ -134,9 +136,6 @@ export default function ExamPlayer() {
         updateTime(seconds);
         round.current = res.attempt?.proctoringRound || 0;
         attemptId.current = res.attempt?.attemptId || '';
-        const initViolations = res.attempt?.violationCount || 0;
-        setViolationCount(initViolations);
-
 
         const map: Record<string, AnswerState> = {};
         (res.questions || []).forEach((q: any, idx: number) => {
@@ -211,21 +210,26 @@ export default function ExamPlayer() {
     if (!id || !active || saving.current || submittingRef.current || !isExamFullscreen()) return;
     saving.current = true;
     const batch = [...pending.current.values()];
-    const writes = batch.length ? batch : heartbeat ? [undefined] : [];
+    dirty.current = false;
     try {
-      for (const answer of writes) {
-        if (submittingRef.current || exiting.current) break;
-        await apiFetch('/student/exams/' + id + '/answer', {
-          method: 'POST', signal: AbortSignal.timeout(8000),
-          body: JSON.stringify({ ...answer, proctoringRound: round.current, timeRemainingSeconds: timeLeftRef.current })
-        });
-        lastSave.current = Date.now();
-        if (answer && pending.current.get(answer.questionId) === answer) pending.current.delete(answer.questionId);
+      if (!batch.length && !heartbeat) return;
+      await apiFetch('/student/exams/' + id + '/answer', {
+        method: 'POST', signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({ answers: batch, proctoringRound: round.current, timeRemainingSeconds: timeLeftRef.current })
+      });
+      lastSave.current = Date.now();
+      failures.current = retryAfter.current = 0;
+      for (const answer of batch) {
+        if (pending.current.get(answer.questionId) === answer) pending.current.delete(answer.questionId);
       }
       persistPending();
-      if (writes.length) setSaveWarning('');
+      setSaveWarning('');
+      setPollWarning('');
     } catch (err: any) {
+      dirty.current = true;
+      if (err.data?.staleRound) await handlers.current.pollStatus();
       if (!handleStateError(err) && !err.data?.staleRound) {
+        retryAfter.current = Date.now() + Math.min(8000, 500 * 2 ** ++failures.current) + Math.random() * 500;
         setSaveWarning(!err.status || err.status >= 500
           ? 'Answer sync interrupted. Your changes will retry automatically.'
           : 'Could not save an answer. Keep this page open and retry.');
@@ -247,11 +251,7 @@ export default function ExamPlayer() {
       incident.current = null;
       setReportingIncident(false);
       setPollWarning('');
-      if (result.proctoringRound === round.current) {
-        setViolationCount(result.violationCount || 0);
-        if (result.locked) setIsStudentLocked(true);
-        else if (result.ok) setViolationWarning(current.detail + '. This event was logged.');
-      }
+      if (result.proctoringRound === round.current && result.locked) setIsStudentLocked(true);
     } catch (err: any) {
       if (handleStateError(err)) {
         incident.current = null;
@@ -296,11 +296,9 @@ export default function ExamPlayer() {
         const resumed = !locked && !paused && (isStudentLocked || isPausedByAdmin);
         const changedRound = state.proctoringRound !== round.current;
         round.current = state.proctoringRound;
-        setViolationCount(state.violationCount || 0);
         setIsStudentLocked(locked);
         setIsPausedByAdmin(paused);
         if (resumed || changedRound) {
-          setViolationWarning('');
           if (hasAgreedGate) setNeedsRelock(!isExamFullscreen());
           if (!questions.length && resumed) await startExam();
           if (Number.isFinite(state.timeRemainingSeconds) && questions.length) {
@@ -325,19 +323,23 @@ export default function ExamPlayer() {
         polling.current = false;
       }
     };
-    const interval = window.setInterval(poll, 2500);
+    // A successful save also checks pause, access, lock and submission state.
+    const interval = window.setInterval(() => {
+      if (!active || incident.current || Date.now() - lastSave.current > 5000) void poll();
+    }, 2500);
     window.addEventListener('online', poll);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('online', poll);
     };
-  }, [loading, error, requiresPasscode, exam, isPausedByAdmin, isStudentLocked]);
+  }, [loading, error, requiresPasscode, exam, isPausedByAdmin, isStudentLocked, active]);
 
   useEffect(() => {
     if (!active) return;
-    const flush = () => { void handlers.current.flushAnswers(Date.now() - lastSave.current >= 8000); };
-    flush();
-    const interval = window.setInterval(flush, 1800);
+    const flush = () => { void handlers.current.flushAnswers(true); };
+    const interval = window.setInterval(() => {
+      if (Date.now() >= retryAfter.current && (dirty.current || Date.now() - lastSave.current >= 3500)) flush();
+    }, 850 + Math.random() * 300);
     window.addEventListener('online', flush);
     return () => {
       window.clearInterval(interval);
@@ -450,7 +452,7 @@ export default function ExamPlayer() {
         updateTime(timeLeftRef.current - elapsedInQuestion);
         const answer = answersRef.current[current._id];
         if (answer) updateAnswer({ ...answer, visited: true,
-          timeSpentSeconds: answer.timeSpentSeconds + elapsedInQuestion });
+          timeSpentSeconds: answer.timeSpentSeconds + elapsedInQuestion }, true);
       }
       if (timeLeftRef.current === 0 && Date.now() >= nextAutoSubmit.current) {
         nextAutoSubmit.current = Date.now() + 6000;
@@ -907,18 +909,10 @@ export default function ExamPlayer() {
         </div>
 
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 px-3 py-1.5 shrink-0">
-          <Lock className="size-3" /> Fullscreen {violationCount > 0 ? `(${violationCount} logged)` : ''}
+          <Lock className="size-3" /> Fullscreen
         </span>
       </div>
 
-      {violationWarning && (
-        <div className="bg-rose-50 border-b border-rose-200 px-4 sm:px-6 py-2 text-xs text-rose-800 flex items-center justify-between">
-          <span className="font-semibold">{violationWarning}</span>
-          <button onClick={() => setViolationWarning('')} className="font-bold underline cursor-pointer">
-            Dismiss
-          </button>
-        </div>
-      )}
 
       {/* Main Workspace */}
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -965,29 +959,25 @@ export default function ExamPlayer() {
             </div>
 
             {currentQ.questionType === 'numeric' || currentQ.questionType === 'integer' ? (
-              <div className="max-w-xs space-y-2 mb-6">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Enter {currentQ.questionType === 'integer' ? 'Integer' : 'Numerical'} Value
-                </label>
+              <div className="max-w-xs mb-6">
                 <input
                   type="text"
                   inputMode={currentQ.questionType === 'integer' ? 'numeric' : 'decimal'}
                   value={currentAns?.numericValue || ''}
                   onChange={(e) => handleNumericChange(currentQ, e.target.value)}
-                  placeholder={currentQ.questionType === 'integer' ? 'Enter integer (e.g. 42)' : 'Enter number (e.g. 3.14)'}
+                  aria-label={currentQ.questionType === 'integer' ? 'Integer answer' : 'Numerical answer'}
+                  autoComplete="off"
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 text-base font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             ) : currentQ.questionType === 'subjective' ? (
-              <div className="space-y-2 mb-6">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Write your descriptive answer
-                </label>
+              <div className="mb-6">
                 <textarea
                   rows={5}
                   value={currentAns?.numericValue || ''}
                   onChange={(e) => handleNumericChange(currentQ, e.target.value)}
-                  placeholder="Type your detailed solution here..."
+                  aria-label="Descriptive answer"
+                  autoComplete="off"
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-600"
                 />
               </div>

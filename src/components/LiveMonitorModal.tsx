@@ -1,5 +1,5 @@
-import { usePages } from './Pagination';
-import React, { useEffect, useState } from 'react';
+import { Pagination } from './Pagination';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, RefreshCw, Ban, CheckCircle, Send, UserX, Activity, ShieldAlert, History } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { notify } from './Toast';
@@ -23,18 +23,29 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
   const [autoRefresh, setAutoRefresh] = useState(isLiveExam);
   const [busyStudent, setBusyStudent] = useState<string | null>(null);
 
-  const loadMonitor = () => {
-    apiFetch(`/admin/exams/${exam._id}/monitor`)
-      .then(setData)
-      .catch(console.error);
-  };
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(25);
+  const request = useRef<AbortController | null>(null);
+  const refresh = useRef(() => {});
 
   useEffect(() => {
-    loadMonitor();
-    if (!autoRefresh) return;
-    const timer = setInterval(loadMonitor, 5000);
-    return () => clearInterval(timer);
-  }, [exam._id, autoRefresh]);
+    const load = () => {
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      apiFetch('/admin/exams/' + exam._id + '/monitor?page=' + page + '&size=' + size + '&filter=' + filter,
+        { signal: controller.signal })
+        .then(result => { if (!controller.signal.aborted) setData(result); })
+        .catch(err => { if (!controller.signal.aborted) console.error(err); })
+        .finally(() => { if (request.current === controller) request.current = null; });
+    };
+    refresh.current = load;
+    load();
+    const timer = setInterval(() => {
+      if (autoRefresh && !document.hidden && !request.current) load();
+    }, 5000);
+    return () => { clearInterval(timer); request.current?.abort(); };
+  }, [exam._id, autoRefresh, page, size, filter]);
 
   const handleStudentAction = async (
     studentId: string,
@@ -53,7 +64,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
         method: 'POST',
         body: JSON.stringify({})
       });
-      loadMonitor();
+      refresh.current();
     } catch (err: any) {
       notify.error(err.message);
     } finally {
@@ -62,15 +73,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
   };
 
   const summary = data?.summary || {};
-  const roster = (data?.roster || []).filter((r: any) => {
-    if (filter === 'in_progress') return r.examState === 'in_progress';
-    if (filter === 'logged_in_not_started') return r.examState === 'not_started' && r.isLoggedIn;
-    if (filter === 'submitted' || filter === 'written') return r.examState === 'submitted';
-    if (filter === 'not_written') return r.examState === 'not_started' || r.examState === 'disabled';
-    if (filter === 'disabled') return r.examState === 'disabled';
-    if (filter === 'illegal') return (r.violationCount || 0) > 0;
-    return true;
-  });
+  const roster = data?.roster || [];
 
   const summarizeViolations = (violations: any[] = []) => {
     const counts: Record<string, number> = {};
@@ -81,7 +84,6 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
     return Object.entries(counts).map(([k, v]) => `${k} (${v})`);
   };
 
-  const pager = usePages(roster, 'students', [filter, exam._id], 25);
   return (
     <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-xl my-8 max-h-[92vh] overflow-y-auto space-y-5">
@@ -116,7 +118,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
               </label>
             )}
             <button
-              onClick={loadMonitor}
+              onClick={() => refresh.current()}
               className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
               title="Refresh"
             >
@@ -202,7 +204,7 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
           ).map((t) => (
             <button
               key={t.key}
-              onClick={() => setFilter(t.key)}
+              onClick={() => { setPage(1); setFilter(t.key); }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
                 filter === t.key
                   ? 'bg-blue-600 text-white border-blue-600'
@@ -216,15 +218,15 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
 
         {/* Table */}
         <div className="overflow-x-auto border border-slate-200 rounded-xl">
-          <table className="w-full text-sm text-left">
+          <table className="w-full text-sm text-left [&_td]:align-middle">
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500 font-semibold">
               <tr>
-                <th className="py-3 px-4">Student</th>
-                {isLiveExam && <th className="py-3 px-4">Website Presence</th>}
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">{isLiveExam ? 'Progress' : 'Score & Accuracy'}</th>
-                <th className="py-3 px-4">Illegal Moves / Screen Lock</th>
-                {isLiveExam && <th className="py-3 px-4 text-right">Admin Controls</th>}
+                <th className="py-3 px-3">Student</th>
+                {isLiveExam && <th className="py-3 px-3">Presence</th>}
+                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3">{isLiveExam ? 'Progress' : 'Score & Accuracy'}</th>
+                <th className="py-3 px-3">Screen activity</th>
+                {isLiveExam && <th className="py-3 px-3 text-right">Admin Controls</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -235,83 +237,83 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
                   </td>
                 </tr>
               ) : (
-                pager.rows.map((st: any) => {
+                roster.map((st: any) => {
                   const vSummary = summarizeViolations(st.violations);
                   return (
                     <tr key={st.studentId}>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{st.name}</div>
-                        <div className="text-[11px] text-slate-400">
+                      <td className="py-3 px-3">
+                        <div className="min-w-28 max-w-48 break-words font-semibold text-slate-900">{st.name}</div>
+                        <div className="max-w-48 break-words text-[11px] text-slate-500">
                           {st.rollNo} · {st.batchName}
                         </div>
                       </td>
                       {isLiveExam && (
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-3">
                           {st.isLoggedIn ? (
-                            <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+                            <span className="inline-flex whitespace-nowrap items-center gap-1.5 text-emerald-700 font-semibold">
                               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                               Logged in
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 text-slate-400">
+                            <span className="inline-flex whitespace-nowrap items-center gap-1.5 text-slate-400">
                               <span className="w-2 h-2 rounded-full bg-slate-300" />
                               Offline
                             </span>
                           )}
                         </td>
                       )}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3">
                         {st.examState === 'in_progress' && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                          <span className="inline-flex items-center whitespace-nowrap leading-4 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
                             Started
                           </span>
                         )}
                         {st.examState === 'locked' && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-300">
+                          <span className="inline-flex items-center whitespace-nowrap leading-4 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-300">
                             {(st.violations || []).some((v: any) => v.type === 'tab_switch' || v.type === 'window_blur')
                               ? 'Locked · Tab Switch'
                               : 'Locked · Screen Exit'}
                           </span>
                         )}
                         {st.examState === 'not_started' && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                          <span className="inline-flex items-center whitespace-nowrap leading-4 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold">
                             {isLiveExam ? 'Not Started' : 'Not Written'}
                           </span>
                         )}
                         {st.examState === 'submitted' && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 font-semibold border border-violet-200">
+                          <span className="inline-flex items-center whitespace-nowrap leading-4 px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 font-semibold border border-violet-200">
                             {isLiveExam ? 'Submitted' : 'Written'} {st.submittedByAdmin ? '(Auto)' : ''}
                           </span>
                         )}
                         {st.examState === 'disabled' && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-200">
+                          <span className="inline-flex items-center whitespace-nowrap leading-4 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-200">
                             Disabled
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-slate-700 font-medium">
+                      <td className="py-3 px-3 text-slate-700 font-medium">
                         {st.examState === 'submitted'
                           ? `${st.obtainedMarks ?? 0} marks (${st.accuracy ?? 0}%)`
                           : st.examState === 'in_progress'
                           ? `${st.answeredCount} / ${st.totalQuestions} answered`
                           : '—'}
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3">
                         {st.violationCount > 0 ? (
-                          <div className="space-y-0.5">
+                          <div className="min-w-28 space-y-1">
                             <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
                               <ShieldAlert className="w-3.5 h-3.5" />
-                              {st.violationCount} illegal move(s)
+                              {st.violationCount} {st.violationCount === 1 ? 'violation' : 'violations'}
                             </span>
-                            <div className="text-[11px] text-slate-500">{vSummary.join(' · ')}</div>
+                            <div className="text-[11px] text-slate-500">{vSummary.map(item => <div key={item}>{item}</div>)}</div>
                           </div>
                         ) : (
                           <span className="text-slate-400">Clean (0)</span>
                         )}
                       </td>
                       {isLiveExam && (
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                        <td className="py-3 px-3 whitespace-nowrap text-right">
+                          <div className="inline-flex whitespace-nowrap items-center gap-1.5 [&>button]:h-7">
                             {st.isDisabled ? (
                               <button
                                 disabled={busyStudent === st.studentId}
@@ -368,7 +370,8 @@ export const LiveMonitorModal: React.FC<Props> = ({ exam, onClose }) => {
             </tbody>
           </table>
         </div>
-        {pager.controls}
+        <Pagination label="students" current={data?.page || 1} size={size} total={data?.total || 0}
+          go={setPage} resize={n => { setSize(n); setPage(1); }} />
       </div>
     </div>
   );
